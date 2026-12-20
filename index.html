@@ -1,0 +1,138 @@
+<!DOCTYPE html>
+<html lang="zh-HK">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>紙皮觀察箱框架 · 4B班手記 / 公會日常</title>
+  <script src="https://www.gstatic.com/antigravity/web/dev/tailwindcss.min.js"></script>
+  <style>
+    :root {
+      --background: #efe8da; --card: #faf5ea; --border: #d2c5ae;
+      --foreground: #2e261f; --muted-foreground: #6e6355;
+      --primary: #3f6d85; --primary-foreground: #ffffff;
+      --warning: #c8862b; --error: #b34942;
+    }
+    @media (prefers-color-scheme: dark) {
+      :root {
+        --background: #1d1b18; --card: #272420; --border: #3d3730;
+        --foreground: #eae3d6; --muted-foreground: #a1988a;
+        --primary: #71a5c0; --primary-foreground: #171512;
+        --warning: #dfa54e; --error: #df746d;
+      }
+    }
+    * { box-sizing: border-box; }
+    body {
+      font-family: -apple-system, BlinkMacSystemFont, "PingFang HK", "Noto Sans TC", "Microsoft JhengHei", sans-serif;
+    }
+    .paper-card {
+      background: var(--card); border: 1px solid var(--border);
+      border-radius: 10px; box-shadow: 0 3px 12px rgba(0, 0, 0, 0.06); position: relative;
+    }
+    .tape-strip {
+      position: absolute; top: -8px; left: 50%; transform: translateX(-50%) rotate(-1.5deg);
+      width: 72px; height: 16px;
+      background: color-mix(in srgb, var(--warning) 26%, var(--card));
+      border: 1px solid color-mix(in srgb, var(--border) 80%, transparent);
+      opacity: 0.85; pointer-events: none;
+    }
+    .craft-btn {
+      display: inline-flex; align-items: center; gap: 5px;
+      padding: 6px 10px; border-radius: 7px; font-size: 12px; font-weight: 500;
+      border: 1px solid var(--border); background: var(--card); color: var(--foreground);
+      cursor: pointer; transition: transform 0.1s, border-color 0.15s, background 0.15s;
+    }
+    .craft-btn:hover:not(:disabled) { border-color: var(--primary); }
+    .craft-btn:active:not(:disabled) { transform: scale(0.98); }
+    .craft-btn:disabled { opacity: 0.42; cursor: not-allowed; }
+    .craft-btn.is-active { background: var(--primary); color: var(--primary-foreground); border-color: var(--primary); }
+    .craft-btn.is-astral { background: var(--error); color: #ffffff; border-color: var(--error); }
+    .notebook-tab {
+      padding: 8px 12px; font-size: 12px; font-weight: 600;
+      border-bottom: 2px solid transparent; color: var(--muted-foreground);
+      cursor: pointer; white-space: nowrap; transition: color 0.15s, border-color 0.15s;
+    }
+    .notebook-tab.active { color: var(--foreground); border-bottom-color: var(--primary); }
+    .speech-choice {
+      width: 100%; text-align: left; padding: 10px 12px; border-radius: 8px;
+      border: 1px solid var(--border); background: var(--card); color: var(--foreground);
+      font-size: 13px; line-height: 1.5; cursor: pointer;
+      transition: border-color 0.15s, transform 0.1s, background 0.15s;
+    }
+    .speech-choice:hover {
+      border-color: var(--primary);
+      background: color-mix(in srgb, var(--primary) 6%, var(--card));
+      transform: translateY(-1px);
+    }
+    .entry-line {
+      padding: 6px 0 6px 10px; border-left: 2px solid var(--border);
+      font-size: 13px; line-height: 1.65;
+    }
+    .entry-line.campfire { border-left-color: var(--warning); }
+    .entry-line.eerie { border-left-color: var(--error); }
+    .entry-line.note { border-left-color: var(--primary); }
+    .scroll-pane { scrollbar-width: thin; }
+    canvas#dioramaCanvas { display: block; width: 100%; height: 100%; cursor: pointer; touch-action: manipulation; }
+  </style>
+</head>
+<body class="bg-[var(--background)] text-[var(--foreground)] antialiased m-0 p-0">
+  <div class="max-w-7xl mx-auto p-3 sm:p-4 space-y-3">
+    <header class="paper-card px-4 py-2.5 flex flex-wrap items-center justify-between gap-2.5">
+      <div class="flex items-center gap-3 flex-wrap min-w-0">
+        <h1 id="appTitle" class="text-base font-bold tracking-tight">荒島觀察箱 · 4B班手記</h1>
+        <span id="clockDisplay" class="text-xs font-mono text-[var(--muted-foreground)]">第 1 個工作日 · 上午 09:05</span>
+        <span id="weatherDisplay" class="text-xs text-[var(--muted-foreground)]">微風晴天</span>
+        <span id="moodWhisperBadge" class="text-xs text-[var(--muted-foreground)]"></span>
+      </div>
+
+      <div class="flex flex-wrap items-center gap-1.5">
+        <div class="flex items-center gap-1.5 px-2.5 py-1 rounded-md border border-[var(--border)] bg-[var(--background)] text-xs" title="潛意識微光">
+          <span class="text-[var(--muted-foreground)]">微光</span>
+          <span id="orbStrip" class="tracking-widest"></span>
+        </div>
+
+        <button id="astralBtn" class="craft-btn">👁️ 靈魂出竅</button>
+        <button id="clockModeBtn" class="craft-btn">⏱ 測試（1小時＝1工作日）</button>
+        <button id="toConvergenceBtn" class="craft-btn" title="測試用：推進至 16:45 每日匯流">🌙 16:45 匯流</button>
+        <button id="seedSwitchBtn" class="craft-btn" title="切換主題種子卡帶（荒島 4B 班 / 公會小姐的日常）">🌱 荒島 4B 班</button>
+        <button id="resetBtn" class="craft-btn" title="重新開局">↺</button>
+      </div>
+    </header>
+
+    <main class="grid grid-cols-1 lg:grid-cols-12 gap-3.5 items-start">
+      <section class="lg:col-span-7 paper-card overflow-hidden">
+        <div class="relative w-full" style="aspect-ratio: 16 / 11; min-height: 340px;">
+          <canvas id="dioramaCanvas"></canvas>
+          <div id="zoneTag" class="absolute top-3 left-3 px-2.5 py-1 rounded-md text-xs font-medium border border-[var(--border)] bg-[var(--card)]/92 shadow-sm pointer-events-none">營地空地</div>
+          <div id="astralBanner" class="hidden absolute top-3 right-3 px-2.5 py-1 rounded-md text-xs font-medium border border-[var(--error)] bg-[var(--card)]/95 text-[var(--error)] shadow-sm pointer-events-none">已抽離視線 · 點擊物件可貼上吸引注意標籤</div>
+          <div id="quietToast" class="hidden absolute bottom-3 left-1/2 -translate-x-1/2 px-3.5 py-1.5 rounded-md text-xs border border-[var(--border)] bg-[var(--card)]/95 shadow-md whitespace-nowrap max-w-[90%] truncate pointer-events-none"></div>
+        </div>
+        <div class="border-t border-[var(--border)] px-4 py-2.5 flex flex-wrap items-center justify-between gap-2 text-xs">
+          <div id="whisperLine" class="text-[var(--foreground)] leading-relaxed min-w-0"></div>
+          <div id="dioramaActionSlot" class="flex items-center gap-2 shrink-0"></div>
+        </div>
+      </section>
+
+      <aside class="lg:col-span-5 paper-card overflow-hidden flex flex-col" style="min-height: 520px; max-height: 680px;">
+        <div class="tape-strip"></div>
+        <div class="flex items-center border-b border-[var(--border)] px-2 pt-1 overflow-x-auto">
+          <button class="notebook-tab active" data-tab="diary">小敏手記 <span id="campfireDot" class="hidden ml-1 inline-block w-2 h-2 rounded-full bg-[var(--warning)]"></span></button>
+          <button class="notebook-tab" data-tab="notes">黑歷史便條</button>
+          <button class="notebook-tab" data-tab="sketches">島上發現</button>
+        </div>
+        <div id="campfireBox" class="hidden border-b border-[var(--border)] p-4 bg-[var(--background)]/75 space-y-3"></div>
+        <div id="panelDiary" class="p-4 space-y-2.5 overflow-y-auto scroll-pane flex-1"></div>
+        <div id="panelNotes" class="hidden p-4 space-y-2.5 overflow-y-auto scroll-pane flex-1"></div>
+        <div id="panelSketches" class="hidden p-4 space-y-2.5 overflow-y-auto scroll-pane flex-1"></div>
+      </aside>
+    </main>
+  </div>
+
+  <script type="module">
+    import { mountObservationApp } from './engine/ui.js';
+    import { ISLAND_4B_SEED } from './seeds/island4b.seed.js';
+    import { GUILD_DESK_SEED } from './seeds/guild_desk.seed.js';
+
+    mountObservationApp([ISLAND_4B_SEED, GUILD_DESK_SEED]);
+  </script>
+</body>
+</html>

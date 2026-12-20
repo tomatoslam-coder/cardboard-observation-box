@@ -1,0 +1,2389 @@
+<!DOCTYPE html>
+<html lang="zh-HK">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>紙皮觀察箱框架 · 4B班手記 / 公會日常</title>
+  <script src="https://www.gstatic.com/antigravity/web/dev/tailwindcss.min.js"></script>
+  <style>
+    :root {
+      --background: #efe8da; --card: #faf5ea; --border: #d2c5ae;
+      --foreground: #2e261f; --muted-foreground: #6e6355;
+      --primary: #3f6d85; --primary-foreground: #ffffff;
+      --warning: #c8862b; --error: #b34942;
+    }
+    @media (prefers-color-scheme: dark) {
+      :root {
+        --background: #1d1b18; --card: #272420; --border: #3d3730;
+        --foreground: #eae3d6; --muted-foreground: #a1988a;
+        --primary: #71a5c0; --primary-foreground: #171512;
+        --warning: #dfa54e; --error: #df746d;
+      }
+    }
+    * { box-sizing: border-box; }
+    body {
+      font-family: -apple-system, BlinkMacSystemFont, "PingFang HK", "Noto Sans TC", "Microsoft JhengHei", sans-serif;
+    }
+    .paper-card {
+      background: var(--card); border: 1px solid var(--border);
+      border-radius: 10px; box-shadow: 0 3px 12px rgba(0, 0, 0, 0.06); position: relative;
+    }
+    .tape-strip {
+      position: absolute; top: -8px; left: 50%; transform: translateX(-50%) rotate(-1.5deg);
+      width: 72px; height: 16px;
+      background: color-mix(in srgb, var(--warning) 26%, var(--card));
+      border: 1px solid color-mix(in srgb, var(--border) 80%, transparent);
+      opacity: 0.85; pointer-events: none;
+    }
+    .craft-btn {
+      display: inline-flex; align-items: center; gap: 5px;
+      padding: 6px 10px; border-radius: 7px; font-size: 12px; font-weight: 500;
+      border: 1px solid var(--border); background: var(--card); color: var(--foreground);
+      cursor: pointer; transition: transform 0.1s, border-color 0.15s, background 0.15s;
+    }
+    .craft-btn:hover:not(:disabled) { border-color: var(--primary); }
+    .craft-btn:active:not(:disabled) { transform: scale(0.98); }
+    .craft-btn:disabled { opacity: 0.42; cursor: not-allowed; }
+    .craft-btn.is-active { background: var(--primary); color: var(--primary-foreground); border-color: var(--primary); }
+    .craft-btn.is-astral { background: var(--error); color: #ffffff; border-color: var(--error); }
+    .notebook-tab {
+      padding: 8px 12px; font-size: 12px; font-weight: 600;
+      border-bottom: 2px solid transparent; color: var(--muted-foreground);
+      cursor: pointer; white-space: nowrap; transition: color 0.15s, border-color 0.15s;
+    }
+    .notebook-tab.active { color: var(--foreground); border-bottom-color: var(--primary); }
+    .speech-choice {
+      width: 100%; text-align: left; padding: 10px 12px; border-radius: 8px;
+      border: 1px solid var(--border); background: var(--card); color: var(--foreground);
+      font-size: 13px; line-height: 1.5; cursor: pointer;
+      transition: border-color 0.15s, transform 0.1s, background 0.15s;
+    }
+    .speech-choice:hover {
+      border-color: var(--primary);
+      background: color-mix(in srgb, var(--primary) 6%, var(--card));
+      transform: translateY(-1px);
+    }
+    .entry-line {
+      padding: 6px 0 6px 10px; border-left: 2px solid var(--border);
+      font-size: 13px; line-height: 1.65;
+    }
+    .entry-line.campfire { border-left-color: var(--warning); }
+    .entry-line.eerie { border-left-color: var(--error); }
+    .entry-line.note { border-left-color: var(--primary); }
+    .scroll-pane { scrollbar-width: thin; }
+    canvas#dioramaCanvas { display: block; width: 100%; height: 100%; cursor: pointer; touch-action: manipulation; }
+  </style>
+</head>
+<body class="bg-[var(--background)] text-[var(--foreground)] antialiased m-0 p-0">
+  <div class="max-w-7xl mx-auto p-3 sm:p-4 space-y-3">
+    <header class="paper-card px-4 py-2.5 flex flex-wrap items-center justify-between gap-2.5">
+      <div class="flex items-center gap-3 flex-wrap min-w-0">
+        <h1 id="appTitle" class="text-base font-bold tracking-tight">荒島觀察箱 · 4B班手記</h1>
+        <span id="clockDisplay" class="text-xs font-mono text-[var(--muted-foreground)]">第 1 個工作日 · 上午 09:05</span>
+        <span id="weatherDisplay" class="text-xs text-[var(--muted-foreground)]">微風晴天</span>
+        <span id="moodWhisperBadge" class="text-xs text-[var(--muted-foreground)]"></span>
+      </div>
+
+      <div class="flex flex-wrap items-center gap-1.5">
+        <div class="flex items-center gap-1.5 px-2.5 py-1 rounded-md border border-[var(--border)] bg-[var(--background)] text-xs" title="潛意識微光">
+          <span class="text-[var(--muted-foreground)]">微光</span>
+          <span id="orbStrip" class="tracking-widest"></span>
+        </div>
+
+        <button id="astralBtn" class="craft-btn">👁️ 靈魂出竅</button>
+        <button id="clockModeBtn" class="craft-btn">⏱ 測試（1小時＝1工作日）</button>
+        <button id="toConvergenceBtn" class="craft-btn" title="測試用：推進至 16:45 每日匯流">🌙 16:45 匯流</button>
+        <button id="seedSwitchBtn" class="craft-btn" title="切換主題種子卡帶（荒島 4B 班 / 公會小姐的日常）">🌱 荒島 4B 班</button>
+        <button id="resetBtn" class="craft-btn" title="重新開局">↺</button>
+      </div>
+    </header>
+
+    <main class="grid grid-cols-1 lg:grid-cols-12 gap-3.5 items-start">
+      <section class="lg:col-span-7 paper-card overflow-hidden">
+        <div class="relative w-full" style="aspect-ratio: 16 / 11; min-height: 340px;">
+          <canvas id="dioramaCanvas"></canvas>
+          <div id="zoneTag" class="absolute top-3 left-3 px-2.5 py-1 rounded-md text-xs font-medium border border-[var(--border)] bg-[var(--card)]/92 shadow-sm pointer-events-none">營地空地</div>
+          <div id="astralBanner" class="hidden absolute top-3 right-3 px-2.5 py-1 rounded-md text-xs font-medium border border-[var(--error)] bg-[var(--card)]/95 text-[var(--error)] shadow-sm pointer-events-none">已抽離視線 · 點擊物件可貼上吸引注意標籤</div>
+          <div id="quietToast" class="hidden absolute bottom-3 left-1/2 -translate-x-1/2 px-3.5 py-1.5 rounded-md text-xs border border-[var(--border)] bg-[var(--card)]/95 shadow-md whitespace-nowrap max-w-[90%] truncate pointer-events-none"></div>
+        </div>
+        <div class="border-t border-[var(--border)] px-4 py-2.5 flex flex-wrap items-center justify-between gap-2 text-xs">
+          <div id="whisperLine" class="text-[var(--foreground)] leading-relaxed min-w-0"></div>
+          <div id="dioramaActionSlot" class="flex items-center gap-2 shrink-0"></div>
+        </div>
+      </section>
+
+      <aside class="lg:col-span-5 paper-card overflow-hidden flex flex-col" style="min-height: 520px; max-height: 680px;">
+        <div class="tape-strip"></div>
+        <div class="flex items-center border-b border-[var(--border)] px-2 pt-1 overflow-x-auto">
+          <button class="notebook-tab active" data-tab="diary">小敏手記 <span id="campfireDot" class="hidden ml-1 inline-block w-2 h-2 rounded-full bg-[var(--warning)]"></span></button>
+          <button class="notebook-tab" data-tab="notes">黑歷史便條</button>
+          <button class="notebook-tab" data-tab="sketches">島上發現</button>
+        </div>
+        <div id="campfireBox" class="hidden border-b border-[var(--border)] p-4 bg-[var(--background)]/75 space-y-3"></div>
+        <div id="panelDiary" class="p-4 space-y-2.5 overflow-y-auto scroll-pane flex-1"></div>
+        <div id="panelNotes" class="hidden p-4 space-y-2.5 overflow-y-auto scroll-pane flex-1"></div>
+        <div id="panelSketches" class="hidden p-4 space-y-2.5 overflow-y-auto scroll-pane flex-1"></div>
+      </aside>
+    </main>
+  </div>
+
+  <script>
+(() => {
+  "use strict";
+
+// === engine/core.js ===
+// ============================================================
+// CORE ENGINE — Theme-Agnostic Multi-Agent Observation Sandbox
+// Zero theme-specific strings or hardcoded places/characters.
+// All world data, characters, GOAP rules, and mysteries come
+// from a pluggable Seed Cartridge (see /seeds/*.seed.js).
+// ============================================================
+const WORKDAY_START_MIN = 9 * 60;       // 09:00
+const WORKDAY_END_MIN = 17 * 60 + 45;   // 17:45
+const WORKDAY_SPAN_MIN = WORKDAY_END_MIN - WORKDAY_START_MIN; // 525 min
+const CONVERGENCE_MIN = 16 * 60 + 45;   // 16:45 (1 hour before clock-out)
+const LOCAL_SIGHT_PX = 350;
+class ObservationEngine {
+  constructor(seed) {
+    this.seed = seed;
+    this.storageKey = `obs_sandbox_v4_${seed.id}`;
+    this.listeners = new Set();
+    const loaded = this.loadState();
+    this.state = loaded.state;
+    this.syncUnlockZones();
+    if (loaded.fromStorage) {
+      this.catchUpToNow(Date.now());
+    }
+  }
+
+  onChange(fn) {
+    this.listeners.add(fn);
+    return () => this.listeners.delete(fn);
+  }
+
+  emit() {
+    for (const fn of this.listeners) fn(this.state);
+  }
+
+  getDateKey(ms) {
+    const d = new Date(ms);
+    return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
+  }
+
+  createFreshState() {
+    const seed = this.seed;
+    const objects = seed.objects.map(o => ({
+      ...o,
+      tags: [...o.tags],
+      pinned: 0,
+      dried: false,
+      fuel: o.initialFuel || 0,
+    }));
+    const agents = seed.agents.map(a => {
+      const z = seed.zones[a.startZone] || Object.values(seed.zones)[0];
+      const slot = a.startSlot || 0;
+      const pt = z.slots[slot] || { x: z.cx, y: z.cy };
+      return {
+        ...a,
+        knownRules: [...a.knownRules],
+        knowledgeTags: [...(a.knowledgeTags || [])],
+        personalItems: (a.personalItems || []).map(p => ({ ...p, tags: [...p.tags] })),
+        hunger: 18 + Math.floor(Math.random() * 10),
+        thirst: 18 + Math.floor(Math.random() * 10),
+        status: null,
+        statusTimer: 0,
+        trance: false,
+        zone: a.startZone,
+        slot,
+        x: pt.x,
+        y: pt.y,
+        tx: pt.x,
+        ty: pt.y,
+        plan: null,
+        planStep: 0,
+        stepProg: 0,
+        stayTimer: 35 + Math.floor(Math.random() * 50),
+        awaySinceMin: null,
+        awayNotice: null, // notable condition when returning from off-screen
+        memory: [],       // PRIVATE per-agent Memory_Array (never leaked globally!)
+      };
+    });
+
+    const nowMs = Date.now();
+    return {
+      version: 4,
+      seedId: seed.id,
+      day: 1,
+      minuteOfDay: WORKDAY_START_MIN + 5, // 09:05
+      clockMode: 'test',                  // 'test' (1 real hour = 09:00..17:45) | 'realtime'
+      lastWorkDateKey: this.getDateKey(nowMs),
+      sleepingReason: null,               // null | 'after_work' | 'weekend'
+      totalTicks: 0,
+      weather: 'sunny',
+      weatherTimer: 300,
+      resonance: 2,                       // 0..3
+      resonanceCharge: 0,
+      astralMode: false,
+      astralSeconds: 0,
+      // Epistemic Causal Tracking (Strictly NO instant penalty!)
+      sharedMemoryPool: [],               // memories exchanged at 16:45 convergences
+      correlatedPairs: 0,                 // genuine multi-day (trance ~ hunch) correlations
+      alibiSlips: 0,                      // direct impossible-knowledge slips at convergence
+      alignment: 0,                       // >= 0 benevolent (cooperate), < 0 chaotic (rebel)
+      awakeningStage: 0,                  // 0, 1 (paranoia), 2 (statistical), 3 (Act II)
+      act2Route: null,                    // null | 'cooperate' | 'rebel'
+      sandWord: null,                     // Act II cooperate symbol/word
+      rebelPlayActing: false,
+      anchorZonesToday: [seed.agents.find(a => a.id === seed.anchorId)?.startZone || 'camp'],
+      edgeSignals: [],
+      pendingMysteries: [],
+      activeConvergence: null,            // persisted across workdays if player clocked out!
+      convergenceDoneDay: 0,
+      lastDistantCueMin: -999,
+      objects,
+      agents,
+      sharedBlueprints: [],
+      blackHistory: [],
+      diary: [
+        {
+          id: 1,
+          day: 1,
+          time: '09:05',
+          kind: 'note',
+          text: seed.openingDiary,
+        },
+      ],
+      nextId: 2,
+      whisperIdx: 0,
+      lastSavedAt: nowMs,
+    };
+  }
+
+  saveState(nowMs = Date.now()) {
+    try {
+      this.state.lastSavedAt = nowMs;
+      localStorage.setItem(this.storageKey, JSON.stringify(this.state));
+    } catch (e) { /* ignore quota */ }
+  }
+
+  loadState() {
+    try {
+      const raw = localStorage.getItem(this.storageKey);
+      if (!raw) return { state: this.createFreshState(), fromStorage: false };
+      const parsed = JSON.parse(raw);
+      if (!parsed || parsed.version !== 4 || parsed.seedId !== this.seed.id) {
+        return { state: this.createFreshState(), fromStorage: false };
+      }
+      if (!parsed.lastWorkDateKey) parsed.lastWorkDateKey = this.getDateKey(parsed.lastSavedAt || Date.now());
+      return { state: parsed, fromStorage: true };
+    } catch (e) {
+      return { state: this.createFreshState(), fromStorage: false };
+    }
+  }
+
+  reset() {
+    localStorage.removeItem(this.storageKey);
+    this.state = this.createFreshState();
+    this.syncUnlockZones();
+    this.emit();
+  }
+
+  // ---- Accessors ----
+  getAnchor() { return this.state.agents.find(a => a.id === this.seed.anchorId); }
+  getAgent(id) { return this.state.agents.find(a => a.id === id); }
+  getObject(id) { return this.state.objects.find(o => o.id === id); }
+  getRule(id) { return this.seed.rules.find(r => r.id === id); }
+  hasBH(key) { return this.state.blackHistory.some(h => h.key === key); }
+
+  isZoneReachable(zoneId) {
+    const z = this.seed.zones[zoneId];
+    if (!z) return false;
+    if (!z.requiresObjectId) return true;
+    const req = this.getObject(z.requiresObjectId);
+    return !!(req && req.qty > 0);
+  }
+
+  syncUnlockZones() {
+    for (const z of Object.values(this.seed.zones)) {
+      z._open = this.isZoneReachable(z.id);
+    }
+  }
+
+  isNearAnchor(x, y) {
+    const a = this.getAnchor();
+    if (!a) return false;
+    return Math.hypot(x - a.x, y - a.y) <= LOCAL_SIGHT_PX;
+  }
+
+  formatShortTime(min) {
+    const m = Math.floor(min) % 1440;
+    return `${String(Math.floor(m / 60)).padStart(2, '0')}:${String(m % 60).padStart(2, '0')}`;
+  }
+
+  formatClockLabel() {
+    if (this.state.sleepingReason === 'weekend') return '週末休假中 · zZ';
+    if (this.state.sleepingReason === 'after_work') return '已收工休息 · zZ';
+    const m = Math.floor(this.state.minuteOfDay) % 1440;
+    const h = Math.floor(m / 60);
+    const period = h < 12 ? '上午' : h < 16 ? '下午' : '臨收工';
+    return `第 ${this.state.day} 個工作日 · ${period} ${this.formatShortTime(m)}`;
+  }
+
+  writeDiary(kind, text) {
+    this.state.diary.unshift({
+      id: this.state.nextId++,
+      day: this.state.day,
+      time: this.formatShortTime(this.state.minuteOfDay),
+      kind,
+      text,
+    });
+    if (this.state.diary.length > 65) this.state.diary.length = 65;
+  }
+
+  emitEdgeCue(x, y, text) {
+    if (this.isNearAnchor(x, y)) return;
+    if (this.state.minuteOfDay - this.state.lastDistantCueMin < 45 && this.state.lastDistantCueMin > 0) return;
+    this.state.lastDistantCueMin = this.state.minuteOfDay;
+    this.state.edgeSignals.push({ x, y, text, life: 0, maxLife: 180 });
+    if (this.state.edgeSignals.length > 4) this.state.edgeSignals.shift();
+  }
+
+  assignZoneSlot(agent, zoneId) {
+    const z = this.seed.zones[zoneId] || this.seed.zones[this.seed.convergenceZoneId];
+    const used = new Set(
+      this.state.agents.filter(a => a.id !== agent.id && a.zone === zoneId).map(a => a.slot)
+    );
+    let chosen = 0;
+    for (let i = 0; i < z.slots.length; i++) {
+      if (!used.has(i)) { chosen = i; break; }
+    }
+    agent.zone = zoneId;
+    agent.slot = chosen;
+    agent.tx = z.slots[chosen].x;
+    agent.ty = z.slots[chosen].y;
+  }
+
+  // ---- PRIVATE Epistemic Memory Recording (NO global leak!) ----
+  recordPrivateMemory(agentId, entry) {
+    const ag = this.getAgent(agentId);
+    if (!ag) return;
+    ag.memory.unshift({
+      day: this.state.day,
+      min: Math.floor(this.state.minuteOfDay),
+      ...entry,
+    });
+    if (ag.memory.length > 24) ag.memory.length = 24;
+  }
+
+  // ---- GOAP Backward Chaining (Tag-based Emergence) ----
+  findSourcesForTag(tag, requester) {
+    const out = [];
+    for (const obj of this.state.objects) {
+      if (obj.qty <= 0) continue;
+      if (obj.dried) continue;
+      if (!this.isZoneReachable(obj.zone)) continue;
+      if (obj.tags.includes(tag)) {
+        out.push({ type: 'world', id: obj.id, name: obj.name, zone: obj.zone, pinned: obj.pinned > 0 });
+      }
+    }
+    for (const peer of this.state.agents) {
+      for (const item of peer.personalItems) {
+        if (item.tags.includes(tag)) {
+          out.push({ type: 'peer', ownerId: peer.id, id: item.id, name: item.name, zone: peer.zone, pinned: false });
+        }
+      }
+    }
+    return out;
+  }
+
+  getAgentRules(agent) {
+    const ids = new Set([...agent.knownRules, ...this.state.sharedBlueprints]);
+    for (const r of this.seed.rules) {
+      if (r.requiresBH && this.hasBH(r.requiresBH) && agent.observant) {
+        ids.add(r.id);
+      }
+      if (r.pinHintObjectId) {
+        const pinnedObj = this.getObject(r.pinHintObjectId);
+        if (pinnedObj && pinnedObj.pinned > 0) ids.add(r.id);
+      }
+    }
+    return [...ids].map(id => this.getRule(id)).filter(Boolean);
+  }
+
+  backwardChain(agent, goalTag, depth = 0, visited = new Set()) {
+    if (depth > 3 || visited.has(goalTag)) return null;
+    const nextV = new Set(visited); nextV.add(goalTag);
+
+    const direct = this.findSourcesForTag(goalTag, agent);
+    if (direct.length > 0 && (depth > 0 || (this.seed.directConsumeTags || []).includes(goalTag))) {
+      direct.sort((a, b) => (b.pinned ? 1 : 0) - (a.pinned ? 1 : 0));
+      const s = direct[0];
+      return {
+        cost: s.pinned ? 0.5 : 1,
+        usedPin: s.pinned,
+        pinnedItemName: s.pinned ? s.name : null,
+        steps: [{ kind: depth === 0 ? 'consume' : 'fetch', tag: goalTag, src: s, zone: s.zone }],
+      };
+    }
+
+    const rules = this.getAgentRules(agent).filter(r => r.produces.includes(goalTag));
+    let best = null;
+    for (const r of rules) {
+      if (r.dryOnly && this.state.weather === 'rain') continue;
+      if (r.requiresBH && !this.hasBH(r.requiresBH)) continue;
+      if (r.uniqueOut && this.getObject(r.out)?.qty > 0) continue;
+
+      let steps = [];
+      let cost = 3;
+      let ok = true;
+      let usedPin = false;
+      let pinnedItemName = null;
+      for (const inp of r.inputs) {
+        const sub = this.backwardChain(agent, inp, depth + 1, nextV);
+        if (!sub) { ok = false; break; }
+        steps = steps.concat(sub.steps);
+        cost += sub.cost;
+        if (sub.usedPin) { usedPin = true; pinnedItemName = sub.pinnedItemName; }
+      }
+      if (!ok) continue;
+
+      const craftZone = (this.state.act2Route === 'rebel' && agent.id !== this.seed.anchorId && this.seed.rebelHideZoneId)
+        ? this.seed.rebelHideZoneId
+        : (r.craftZone || this.seed.convergenceZoneId);
+
+      steps.push({ kind: 'craft', ruleId: r.id, zone: craftZone, usedPin, pinnedItemName });
+      if (!best || cost < best.cost) best = { cost, usedPin, pinnedItemName, steps };
+    }
+    return best;
+  }
+
+  chooseGoal(agent) {
+    if (agent.id === this.seed.anchorId && this.state.astralMode) return null;
+    const g = this.seed.goalSelector ? this.seed.goalSelector(agent, this) : null;
+    return g;
+  }
+
+  executeCraft(agent, step) {
+    const r = this.getRule(step.ruleId);
+    if (!r) return;
+    const inSight = this.isNearAnchor(agent.x, agent.y);
+
+    // If this action benefited from a player Attention Pin, record ONLY as a private "lucky hunch"!
+    // ZERO instant suspicion! The agent just feels lucky!
+    if (step.usedPin) {
+      this.recordPrivateMemory(agent.id, {
+        type: 'strange_hunch',
+        actor: agent.name,
+        item: step.pinnedItemName || r.name,
+      });
+    }
+
+    if (r.out) {
+      const o = this.getObject(r.out);
+      if (o) {
+        const existed = o.qty > 0;
+        o.qty += r.qty;
+        if (r.uniqueOut) o.qty = 1;
+        if (o.isFire) { o.qty = 1; o.fuel = 100; }
+        this.syncUnlockZones();
+        if (r.uniqueOut && !existed) {
+          if (inSight && r.milestoneSightLine) {
+            this.writeDiary('campfire', r.milestoneSightLine.replace('{name}', agent.name));
+          } else if (!inSight && r.milestoneEdgeCue) {
+            this.emitEdgeCue(o.x, o.y, r.milestoneEdgeCue);
+          }
+          if (this.state.act2Route === 'cooperate') this.refreshCooperateWord();
+          return;
+        }
+      }
+    }
+
+    // Clear medical/special statuses if rule handles them
+    if (r.curesStatus) {
+      const patient = this.state.agents.find(a => a.status === r.curesStatus);
+      if (patient) {
+        patient.status = null; patient.statusTimer = 0;
+        if (r.requiresBH) {
+          const bh = this.state.blackHistory.find(h => h.key === r.requiresBH);
+          if (bh) { bh.savedSomeone = true; bh.revealedToAnchor = true; }
+        }
+        if (inSight && r.sightLine) {
+          this.writeDiary('campfire', r.sightLine.replace('{name}', agent.name).replace('{target}', patient.name));
+        }
+        return;
+      }
+    }
+
+    if (r.shareOnDemo && !this.state.sharedBlueprints.includes(r.id)) {
+      this.state.sharedBlueprints.push(r.id);
+    }
+
+    // Only write a sparse diary note if Anchor ACTUALLY witnessed it!
+    if (inSight && r.sightLine && Math.random() < 0.65) {
+      this.writeDiary('note', r.sightLine.replace('{name}', agent.name));
+    } else if (!inSight && r.edgeCue) {
+      this.emitEdgeCue(agent.x, agent.y, r.edgeCue);
+    }
+  }
+
+  recordBlackHistory(key, title, who, note, objId, revealTag, inSight) {
+    if (this.hasBH(key)) return;
+    this.state.blackHistory.unshift({
+      key, day: this.state.day, title, who, note, savedSomeone: false,
+      revealedToAnchor: inSight,
+    });
+    if (objId && revealTag) {
+      const o = this.getObject(objId);
+      if (o) {
+        if (!o.tags.includes(revealTag)) o.tags.push(revealTag);
+        o.tags = o.tags.filter(t => t !== '#未知食物' && t !== '#未鑑定');
+      }
+    }
+    if (inSight) {
+      this.writeDiary('note', `親眼見到${who}出咗件窘事：${note}`);
+    }
+  }
+
+  // ---- DAILY 16:45 CONVERGENCE + EPISTEMIC MEMORY CORRELATION ----
+  queueMystery(key) {
+    if (this.state.pendingMysteries.some(m => m.key === key) || this.state.pendingMysteries.length >= 2) return;
+    const tpl = this.seed.mysteries.find(m => m.key === key);
+    if (!tpl) return;
+    const visited = this.state.anchorZonesToday || [];
+    const choices = tpl.choices.map(c => ({
+      ...c,
+      needsAlibi: c.alibiZone ? !visited.includes(c.alibiZone) : false,
+    }));
+    this.state.pendingMysteries.push({
+      key: tpl.key,
+      day: this.state.day,
+      testimonies: [...tpl.testimonies],
+      choices,
+    });
+  }
+
+  startDailyConvergence() {
+    if (this.state.convergenceDoneDay === this.state.day) return;
+    this.state.convergenceDoneDay = this.state.day;
+
+    // 1. Everyone gathers at the Convergence Zone (camp / tavern / canteen)
+    for (const a of this.state.agents) {
+      a.plan = null;
+      this.assignZoneSlot(a, this.seed.convergenceZoneId);
+    }
+
+    // 2. Reveal hidden Black History anecdotes through evening chatter
+    for (const bh of this.state.blackHistory) {
+      if (!bh.revealedToAnchor) {
+        bh.revealedToAnchor = true;
+        this.writeDiary('campfire', `${this.seed.convergenceLabel}傾開先知，${bh.who}今日原來遇過件窘事：${bh.note}`);
+      }
+    }
+
+    // 3. EPISTEMIC CORRELATION ENGINE:
+    //    Only NOW do private memories from separate agents meet!
+    //    Check if witnessed 'anchor_trance' timestamps correlate across MULTIPLE days with 'strange_hunch' timestamps!
+    this.evaluateEpistemicCorrelations();
+
+    // 4. Queue at least one rich mystery with boasting/rumor bias for player to collapse
+    if (this.state.pendingMysteries.length === 0 && !this.state.activeConvergence) {
+      const mList = this.seed.mysteries;
+      if (mList.length > 0) {
+        const pick = mList[(this.state.day - 1) % mList.length];
+        this.queueMystery(pick.key);
+      }
+    }
+
+    if (!this.state.activeConvergence && this.state.pendingMysteries.length > 0) {
+      this.state.activeConvergence = this.state.pendingMysteries.shift();
+      this.writeDiary('campfire', this.seed.convergenceOpeningLine);
+    }
+    this.emit();
+  }
+
+  // Genuine, fair, multi-day causal correlation! Never fires on the 1st isolated time!
+  evaluateEpistemicCorrelations() {
+    // Pool today's private memories from all agents into the shared conversation log
+    for (const ag of this.state.agents) {
+      for (const m of ag.memory) {
+        if (m.day === this.state.day && !m._shared) {
+          m._shared = true;
+          this.state.sharedMemoryPool.push({ ...m, holder: ag.name });
+        }
+      }
+    }
+    if (this.state.sharedMemoryPool.length > 120) {
+      this.state.sharedMemoryPool = this.state.sharedMemoryPool.slice(-120);
+    }
+
+    // Count distinct days/events where a witnessed trance preceded a strange_hunch within 90 in-world mins
+    const trances = this.state.sharedMemoryPool.filter(m => m.type === 'anchor_trance');
+    const hunches = this.state.sharedMemoryPool.filter(m => m.type === 'strange_hunch');
+
+    let matched = 0;
+    const usedHunch = new Set();
+    for (const tr of trances) {
+      const idx = hunches.findIndex((h, i) =>
+        !usedHunch.has(i) && h.day === tr.day && h.min >= tr.min && (h.min - tr.min) <= 90
+      );
+      if (idx >= 0) {
+        usedHunch.add(idx);
+        matched += 1;
+      }
+    }
+    // Also count excessive repeated unexplainable hunches (starting only from the 4th+ time!)
+    const extraHunchPatterns = Math.max(0, hunches.length - 3);
+    this.state.correlatedPairs = matched + extraHunchPatterns;
+
+    this.checkAwakeningTransitions();
+  }
+
+  checkAwakeningTransitions() {
+    // Combined evidence score: requires MULTIPLE correlated patterns OR repeated alibi slips!
+    // 1 isolated trance or 1 pin = 0 evidence!
+    const evidence = this.state.correlatedPairs + this.state.alibiSlips * 2.5;
+    const beats = this.seed.awakeningBeats;
+
+    if (evidence >= 3 && this.state.awakeningStage < 1) {
+      this.state.awakeningStage = 1;
+      this.writeDiary('eerie', beats.stage1);
+    }
+    if (evidence >= 5 && this.state.awakeningStage < 2) {
+      this.state.awakeningStage = 2;
+      this.writeDiary('eerie', beats.stage2);
+    }
+    if (evidence >= 7.5 && this.state.awakeningStage < 3) {
+      this.state.awakeningStage = 3;
+      if (this.state.alignment >= 0) {
+        this.state.act2Route = 'cooperate';
+        this.refreshCooperateWord();
+        this.writeDiary('campfire', beats.cooperate);
+      } else {
+        this.state.act2Route = 'rebel';
+        this.state.rebelPlayActing = true;
+        this.writeDiary('eerie', beats.rebel);
+      }
+    }
+  }
+
+  refreshCooperateWord() {
+    if (this.state.act2Route !== 'cooperate' || !this.seed.cooperateWords) return;
+    this.state.sandWord = this.seed.cooperateWords(this);
+  }
+
+  pickConvergenceChoice(choiceId) {
+    const ev = this.state.activeConvergence;
+    if (!ev) return;
+    const c = ev.choices.find(x => x.id === choiceId) || ev.choices[ev.choices.length - 1];
+
+    this.state.alignment += (c.align || 0);
+    this.writeDiary('campfire', `我開口話：${c.text}`);
+
+    // Direct Alibi Slip! (Only if you literally said something Anchor had no way of knowing!)
+    if (c.needsAlibi) {
+      this.state.alibiSlips += 1;
+      const zName = this.seed.zones[c.alibiZone]?.name || '嗰邊';
+      this.writeDiary('eerie', this.seed.alibiSlipLine.replace('{zone}', zName));
+      this.checkAwakeningTransitions();
+    }
+
+    // Apply seed-specific narrative outcome cleanly
+    if (c.unlockRuleId && !this.state.sharedBlueprints.includes(c.unlockRuleId)) {
+      this.state.sharedBlueprints.push(c.unlockRuleId);
+    }
+    if (c.revealBH) {
+      const bhSpec = c.revealBH;
+      this.recordBlackHistory(bhSpec.key, bhSpec.title, bhSpec.who, bhSpec.note, bhSpec.objId, bhSpec.tag, false);
+      const bh = this.state.blackHistory.find(h => h.key === bhSpec.key);
+      if (bh) bh.revealedToAnchor = true;
+    }
+    if (c.addObjectId) {
+      const o = this.getObject(c.addObjectId);
+      if (o) o.qty += 1;
+    }
+    if (c.replyLine) {
+      this.writeDiary(c.replyKind || 'campfire', c.replyLine);
+    }
+
+    this.state.activeConvergence = this.state.pendingMysteries.shift() || null;
+    this.saveState();
+    this.emit();
+  }
+
+  // ---- Player Restraint Actions ----
+  toggleAstral() {
+    if (this.state.astralMode) {
+      this.state.astralMode = false;
+      this.state.astralSeconds = 0;
+      const a = this.getAnchor();
+      if (a) a.trance = false;
+      this.emit();
+      return { ok: true, mode: 'local' };
+    }
+    if (this.state.resonance < 1) return { ok: false, reason: '微光尚未回復' };
+    this.state.resonance -= 1;
+    this.state.astralMode = true;
+    this.state.astralSeconds = 0;
+    const a = this.getAnchor();
+    if (a) a.trance = true;
+    this.emit();
+    return { ok: true, mode: 'astral' };
+  }
+
+  applyAttentionPin(objId) {
+    const obj = this.getObject(objId);
+    if (!obj) return { ok: false };
+    if (this.state.resonance < 1) return { ok: false, reason: '微光尚未回復' };
+    this.state.resonance -= 1;
+
+    // Rebel play-acting bait check (Act II only)
+    if (this.state.act2Route === 'rebel' && this.state.rebelPlayActing) {
+      this.state.rebelPlayActing = false;
+      this.writeDiary('eerie', this.seed.rebelBaitLine);
+      this.emit();
+      return { ok: true, baited: true };
+    }
+
+    obj.pinned = 320;
+    this.state.alignment += 1;
+    // IMPORTANT: ZERO instant suspicion added here! Suspicion only forms later if witnesses correlate memories!
+    this.saveState();
+    this.emit();
+    return { ok: true, objName: obj.name };
+  }
+
+  toggleClockMode() {
+    this.state.clockMode = this.state.clockMode === 'test' ? 'realtime' : 'test';
+    this.state.sleepingReason = null;
+    const nowMs = Date.now();
+    this.state.lastSavedAt = nowMs;
+    this.state.lastWorkDateKey = this.getDateKey(nowMs);
+    if (this.state.clockMode === 'realtime') {
+      this.syncRealTimeClock(nowMs);
+    }
+    this.saveState();
+    this.emit();
+    return this.state.clockMode;
+  }
+
+  syncRealTimeClock(nowMs = Date.now()) {
+    const now = new Date(nowMs);
+    const dow = now.getDay();
+    if (dow === 0 || dow === 6) {
+      this.state.sleepingReason = 'weekend';
+      for (const a of this.state.agents) {
+        if (a.zone !== this.seed.convergenceZoneId) this.assignZoneSlot(a, this.seed.convergenceZoneId);
+      }
+      return false;
+    }
+    const curMin = now.getHours() * 60 + now.getMinutes() + now.getSeconds() / 60;
+    if (curMin < WORKDAY_START_MIN || curMin >= WORKDAY_END_MIN) {
+      this.state.sleepingReason = 'after_work';
+      for (const a of this.state.agents) {
+        if (a.zone !== this.seed.convergenceZoneId) this.assignZoneSlot(a, this.seed.convergenceZoneId);
+      }
+      return false;
+    }
+    this.state.sleepingReason = null;
+    const todayKey = this.getDateKey(nowMs);
+    if (this.state.lastWorkDateKey && todayKey !== this.state.lastWorkDateKey) {
+      this.state.lastWorkDateKey = todayKey;
+      this.onNewWorkday();
+    } else if (!this.state.lastWorkDateKey) {
+      this.state.lastWorkDateKey = todayKey;
+    }
+    this.state.minuteOfDay = curMin;
+    return true;
+  }
+
+  // Collect all valid Mon-Fri [09:00, 17:45] intervals between startMs and endMs
+  collectRealTimeWorkdaySegments(startMs, endMs) {
+    const MAX_SPAN_MS = 7 * 24 * 3600 * 1000; // cap catch-up to latest 7 calendar days
+    const clampedStart = Math.max(startMs, endMs - MAX_SPAN_MS);
+    if (endMs <= clampedStart + 15000) return [];
+
+    const segments = [];
+    const cursor = new Date(clampedStart);
+    cursor.setHours(0, 0, 0, 0);
+
+    const endDay = new Date(endMs);
+    endDay.setHours(0, 0, 0, 0);
+
+    while (cursor.getTime() <= endDay.getTime()) {
+      const dow = cursor.getDay();
+      if (dow !== 0 && dow !== 6) {
+        const dayStartMs = new Date(cursor.getFullYear(), cursor.getMonth(), cursor.getDate(), 9, 0, 0, 0).getTime();
+        const dayEndMs = new Date(cursor.getFullYear(), cursor.getMonth(), cursor.getDate(), 17, 45, 0, 0).getTime();
+        const segStart = Math.max(clampedStart, dayStartMs);
+        const segEnd = Math.min(endMs, dayEndMs);
+        if (segEnd > segStart + 10000) {
+          const sDate = new Date(segStart);
+          const eDate = new Date(segEnd);
+          segments.push({
+            dateKey: this.getDateKey(segStart),
+            startMin: sDate.getHours() * 60 + sDate.getMinutes() + sDate.getSeconds() / 60,
+            endMin: eDate.getHours() * 60 + eDate.getMinutes() + eDate.getSeconds() / 60,
+          });
+        }
+      }
+      cursor.setDate(cursor.getDate() + 1);
+    }
+    return segments;
+  }
+
+  // Silent Catch-Up on startup or returning from background tab / sleep!
+  // Zero background CPU/battery usage while closed; feels 100% alive upon return.
+  catchUpToNow(nowMs = Date.now()) {
+    const lastMs = this.state.lastSavedAt || nowMs;
+    const elapsedSec = Math.max(0, (nowMs - lastMs) / 1000);
+    if (elapsedSec < 4) return 0;
+
+    // Exit Astral Mode cleanly if player closed app while out-of-body
+    if (this.state.astralMode) {
+      this.state.astralMode = false;
+      this.state.astralSeconds = 0;
+      const a = this.getAnchor();
+      if (a) a.trance = false;
+    }
+
+    let simulatedMinutes = 0;
+
+    if (this.state.clockMode === 'realtime') {
+      const segments = this.collectRealTimeWorkdaySegments(lastMs, nowMs);
+      for (const seg of segments) {
+        if (this.state.lastWorkDateKey && seg.dateKey !== this.state.lastWorkDateKey) {
+          this.state.lastWorkDateKey = seg.dateKey;
+          this.state.minuteOfDay = WORKDAY_START_MIN;
+          this.onNewWorkday();
+        } else {
+          this.state.lastWorkDateKey = seg.dateKey;
+        }
+
+        let cur = seg.startMin;
+        const stepMin = 4; // simulate every ~4 real workday minutes
+        while (cur < seg.endMin) {
+          const next = Math.min(seg.endMin, cur + stepMin);
+          simulatedMinutes += (next - cur);
+          cur = next;
+          this.state.minuteOfDay = cur;
+          this.stepLogic(true);
+          if (cur >= CONVERGENCE_MIN && this.state.convergenceDoneDay !== this.state.day) {
+            this.startDailyConvergence();
+          }
+        }
+      }
+      // Finalize exact current real-time clock or after-work/weekend sleep
+      this.syncRealTimeClock(nowMs);
+    } else {
+      // Test Mode: 1 real hour = 1 full workday (525 min). Cap at 5 workdays.
+      const cappedSec = Math.min(elapsedSec, 5 * 3600);
+      const totalWorkMin = cappedSec * (WORKDAY_SPAN_MIN / 3600);
+      let remaining = totalWorkMin;
+      const stepMin = 3;
+      while (remaining > 0.1) {
+        const dtMin = Math.min(remaining, stepMin);
+        remaining -= dtMin;
+        simulatedMinutes += dtMin;
+        this.state.minuteOfDay += dtMin;
+        if (this.state.minuteOfDay >= WORKDAY_END_MIN) {
+          this.state.minuteOfDay = WORKDAY_START_MIN;
+          this.onNewWorkday();
+        }
+        this.stepLogic(true);
+        if (this.state.minuteOfDay >= CONVERGENCE_MIN && this.state.convergenceDoneDay !== this.state.day) {
+          this.startDailyConvergence();
+        }
+      }
+    }
+
+    // Snap standees cleanly to their latest positions so they don't zip across screen on wake
+    for (const ag of this.state.agents) {
+      ag.x = ag.tx;
+      ag.y = ag.ty;
+    }
+    this.saveState(nowMs);
+    this.emit();
+    return simulatedMinutes;
+  }
+
+  fastForwardToConvergence() {
+    if (this.state.clockMode === 'realtime') return;
+    let guard = 0;
+    while (guard < 4500) {
+      this.state.minuteOfDay += 4;
+      if (this.state.minuteOfDay >= WORKDAY_END_MIN) {
+        this.state.minuteOfDay = WORKDAY_START_MIN;
+        this.onNewWorkday();
+      }
+      if (guard % 22 === 0) this.stepLogic(true);
+      if (this.state.minuteOfDay >= CONVERGENCE_MIN && this.state.convergenceDoneDay !== this.state.day) {
+        this.startDailyConvergence();
+        break;
+      }
+      guard += 1;
+    }
+    this.saveState();
+    this.emit();
+  }
+
+  onNewWorkday() {
+    this.state.day += 1;
+    this.state.lastDistantCueMin = -999;
+    this.state.anchorZonesToday = [this.getAnchor()?.zone || this.seed.convergenceZoneId];
+    if (this.seed.onNewWorkday) this.seed.onNewWorkday(this);
+    if (this.state.act2Route === 'cooperate') this.refreshCooperateWord();
+    this.writeDiary('note', this.seed.morningLine.replace('{day}', String(this.state.day)));
+  }
+
+  // ---- 1-Second Simulation Tick (with background-tab wall-clock catch-up!) ----
+  tick(nowMs = Date.now()) {
+    // If tab was throttled in background for >= 8 seconds, silently catch up first!
+    if (this.state.lastSavedAt && (nowMs - this.state.lastSavedAt) >= 8000 && !this.state.astralMode) {
+      this.catchUpToNow(nowMs);
+      return;
+    }
+
+    if (this.state.clockMode === 'realtime') {
+      const active = this.syncRealTimeClock(nowMs);
+      this.state.lastSavedAt = nowMs;
+      if (!active) {
+        this.emit();
+        return;
+      }
+    } else {
+      this.state.sleepingReason = null;
+      this.state.minuteOfDay += WORKDAY_SPAN_MIN / 3600;
+      if (this.state.minuteOfDay >= WORKDAY_END_MIN) {
+        this.state.minuteOfDay = WORKDAY_START_MIN;
+        this.onNewWorkday();
+      }
+      this.state.lastSavedAt = nowMs;
+    }
+
+    this.stepLogic(false);
+    this.emit();
+  }
+
+  stepLogic(isFastForward) {
+    this.state.totalTicks += 1;
+
+    // Fade edge signals
+    for (const sig of this.state.edgeSignals) sig.life += 1;
+    this.state.edgeSignals = this.state.edgeSignals.filter(s => s.life < s.maxLife);
+
+    if (this.state.totalTicks % 26 === 0 && !this.state.astralMode) {
+      this.state.whisperIdx = (this.state.whisperIdx + 1) % this.seed.whispers.length;
+    }
+
+    // Anchor Astral Trance Check:
+    // ONLY recorded if someone is actually nearby AND player lingers >= 6 seconds!
+    // If Anchor is ALONE -> 100% invisible, ZERO trace!
+    const anchor = this.getAnchor();
+    if (anchor) {
+      anchor.trance = this.state.astralMode;
+      if (!this.state.anchorZonesToday.includes(anchor.zone)) {
+        this.state.anchorZonesToday.push(anchor.zone);
+      }
+      if (this.state.astralMode) {
+        this.state.astralSeconds += 1;
+        const nearby = this.state.agents.filter(a => a.id !== anchor.id && Math.hypot(a.x - anchor.x, a.y - anchor.y) < LOCAL_SIGHT_PX);
+        if (nearby.length > 0 && this.state.astralSeconds >= 6 && (this.state.astralSeconds - 6) % 14 === 0) {
+          // Record ONLY into the nearby witness's private memory! (No global alarm!)
+          const witness = nearby[Math.floor(Math.random() * nearby.length)];
+          this.recordPrivateMemory(witness.id, {
+            type: 'anchor_trance',
+            actor: anchor.name,
+          });
+        }
+      }
+    }
+
+    // Slow natural resonance refill when NOT astral
+    if (!this.state.astralMode && this.state.resonance < 3) {
+      this.state.resonanceCharge += 1.3;
+      if (this.state.resonanceCharge >= 100) {
+        this.state.resonanceCharge = 0;
+        this.state.resonance += 1;
+      }
+    }
+
+    for (const obj of this.state.objects) {
+      if (obj.pinned > 0) obj.pinned -= 1;
+      if (obj.isFire && obj.qty > 0) {
+        obj.fuel -= this.state.weather === 'rain' ? 0.5 : 0.12;
+        if (obj.fuel <= 0) {
+          obj.qty = 0; obj.fuel = 0;
+          if (obj.byproductId) {
+            const by = this.getObject(obj.byproductId);
+            if (by) by.qty += 1;
+          }
+        }
+      }
+    }
+
+    // Natural weather cycle (never player-controlled)
+    this.state.weatherTimer -= 1;
+    if (this.state.weatherTimer <= 0) {
+      const r = Math.random();
+      if (r < 0.52) { this.state.weather = 'sunny'; this.state.weatherTimer = 340; }
+      else if (r < 0.78) { this.state.weather = 'cloudy'; this.state.weatherTimer = 260; }
+      else if (r < 0.92) {
+        this.state.weather = 'rain'; this.state.weatherTimer = 180;
+        if (this.seed.onWeatherChange) this.seed.onWeatherChange('rain', this);
+      } else {
+        this.state.weather = 'drought'; this.state.weatherTimer = 220;
+        if (this.seed.onWeatherChange) this.seed.onWeatherChange('drought', this);
+      }
+    }
+
+    // 16:45 Daily Convergence!
+    if (this.state.minuteOfDay >= CONVERGENCE_MIN && this.state.convergenceDoneDay !== this.state.day) {
+      this.startDailyConvergence();
+    }
+
+    const isEvening = this.state.minuteOfDay >= CONVERGENCE_MIN;
+
+    // Calm Agent Updates (NO walking-spam in diary!)
+    for (const ag of this.state.agents) {
+      ag.hunger = Math.min(100, ag.hunger + 0.08);
+      ag.thirst = Math.min(100, ag.thirst + (this.state.weather === 'drought' ? 0.14 : 0.09));
+      if (ag.status) {
+        ag.statusTimer -= 1;
+        if (ag.statusTimer <= 0) ag.status = null;
+      }
+
+      if (ag.id === this.seed.anchorId && this.state.astralMode) continue;
+
+      if (isEvening) {
+        if (ag.zone !== this.seed.convergenceZoneId) this.assignZoneSlot(ag, this.seed.convergenceZoneId);
+        continue;
+      }
+
+      // Active GOAP plan
+      if (ag.plan && ag.plan.steps.length > 0) {
+        const st = ag.plan.steps[ag.planStep];
+        if (!st) { ag.plan = null; continue; }
+        if (ag.zone !== st.zone) this.assignZoneSlot(ag, st.zone);
+        ag.stepProg += 6;
+        if (ag.stepProg >= 100) {
+          ag.stepProg = 0;
+          if (st.kind === 'craft') this.executeCraft(ag, st);
+          else if (st.kind === 'consume') {
+            const o = this.getObject(st.src.id);
+            if (o && o.qty > 0) {
+              if (!o.infinite) o.qty -= 1;
+              if (st.tag === '#可飲用') ag.thirst = Math.max(0, ag.thirst - 55);
+              if (st.tag === '#可食用') ag.hunger = Math.max(0, ag.hunger - 55);
+            }
+          }
+          ag.planStep += 1;
+          if (ag.planStep >= ag.plan.steps.length) { ag.plan = null; ag.planStep = 0; }
+        }
+        continue;
+      }
+
+      ag.stayTimer -= 1;
+      if (ag.stayTimer > 0) continue;
+      ag.stayTimer = 35 + Math.floor(Math.random() * 45);
+
+      const goal = this.chooseGoal(ag);
+      if (goal) {
+        const plan = this.backwardChain(ag, goal.tag, 0, new Set());
+        if (plan) {
+          ag.plan = { goalTag: goal.tag, steps: plan.steps };
+          ag.planStep = 0; ag.stepProg = 0;
+          continue;
+        } else if (this.seed.onDeadlockTrial && !isFastForward) {
+          this.seed.onDeadlockTrial(ag, goal.tag, this);
+        }
+      }
+
+      // Calm purposeful roaming (ZERO routine walk-spam in diary!)
+      const prefs = ag.roamZones || [this.seed.convergenceZoneId];
+      const nextZ = prefs[Math.floor(Math.random() * prefs.length)];
+      if (nextZ !== ag.zone && this.isZoneReachable(nextZ)) {
+        const anchorZone = anchor?.zone;
+        const wasAwayLong = ag.awaySinceMin !== null && (this.state.minuteOfDay - ag.awaySinceMin) >= 75;
+
+        if (ag.id !== this.seed.anchorId && nextZ !== anchorZone && ag.awaySinceMin === null) {
+          ag.awaySinceMin = this.state.minuteOfDay;
+        }
+
+        this.assignZoneSlot(ag, nextZ);
+
+        // Only write a sparse diary note if someone returns after a LONG absence with a notable visual cue!
+        if (ag.id !== this.seed.anchorId && nextZ === anchorZone && wasAwayLong && ag.awayNotice) {
+          this.writeDiary('note', ag.awayNotice);
+          ag.awayNotice = null;
+          ag.awaySinceMin = null;
+        } else if (ag.id !== this.seed.anchorId && nextZ === anchorZone) {
+          ag.awaySinceMin = null;
+        }
+
+        // Trigger off-screen mystery hooks naturally
+        if (this.seed.onZoneEnter) this.seed.onZoneEnter(ag, nextZ, this);
+      }
+    }
+  }
+}
+
+
+// === engine/cardboardRenderer.js ===
+// ============================================================
+// CARDBOARD COLLAGE RENDERER — Reusable Handmade Paper Diorama
+// Reads terrain shapes, palette, standees, and props directly
+// from the active Theme Seed (zero hardcoded island assumptions).
+// ============================================================
+class CardboardRenderer {
+  constructor(canvas, engine) {
+    this.canvas = canvas;
+    this.ctx = canvas.getContext('2d');
+    this.engine = engine;
+    this.animTime = 0;
+    this.cachedPattern = null;
+    this.cachedPatternKey = null;
+
+    const anchor = engine.getAnchor();
+    this.cam = {
+      x: anchor ? anchor.x : engine.seed.world.width / 2,
+      y: anchor ? anchor.y : engine.seed.world.height / 2,
+      zoom: 1.0,
+      targetX: anchor ? anchor.x : engine.seed.world.width / 2,
+      targetY: anchor ? anchor.y : engine.seed.world.height / 2,
+      targetZoom: 1.0,
+    };
+  }
+
+  setEngine(engine) {
+    this.engine = engine;
+    this.cachedPattern = null;
+    const anchor = engine.getAnchor();
+    if (anchor) {
+      this.cam.x = this.cam.targetX = anchor.x;
+      this.cam.y = this.cam.targetY = anchor.y;
+    }
+  }
+
+  resize() {
+    const rect = this.canvas.parentElement.getBoundingClientRect();
+    const dpr = Math.min(2, window.devicePixelRatio || 1);
+    this.canvas.width = Math.max(320, Math.floor(rect.width * dpr));
+    this.canvas.height = Math.max(240, Math.floor(rect.height * dpr));
+    this.ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+  }
+
+  invalidateTextures() {
+    this.cachedPattern = null;
+  }
+
+  isColorDark(str) {
+    const d = document.createElement('div');
+    d.style.color = str;
+    document.body.appendChild(d);
+    const rgb = getComputedStyle(d).color;
+    document.body.removeChild(d);
+    const m = rgb.match(/\d+/g);
+    return m ? (0.299 * +m[0] + 0.587 * +m[1] + 0.114 * +m[2]) / 255 < 0.45 : false;
+  }
+
+  getPalette() {
+    const bg = getComputedStyle(document.documentElement).getPropertyValue('--background').trim() || '#f4efe4';
+    const dark = this.isColorDark(bg);
+    const p = this.engine.seed.palette[dark ? 'dark' : 'light'];
+    return { dark, ...p };
+  }
+
+  getKraftPattern(pal) {
+    const key = `${this.engine.seed.id}_${pal.dark ? 'd' : 'l'}`;
+    if (this.cachedPattern && this.cachedPatternKey === key) return this.cachedPattern;
+    const off = document.createElement('canvas');
+    off.width = 96; off.height = 96;
+    const octx = off.getContext('2d');
+    octx.fillStyle = pal.kraftBase;
+    octx.fillRect(0, 0, 96, 96);
+
+    for (let y = 0; y < 96; y += 8) {
+      octx.fillStyle = pal.dark ? 'rgba(0,0,0,0.08)' : 'rgba(95,62,28,0.065)';
+      octx.fillRect(0, y, 96, 3);
+      octx.fillStyle = pal.dark ? 'rgba(255,255,255,0.04)' : 'rgba(255,250,240,0.08)';
+      octx.fillRect(0, y + 3, 96, 2);
+    }
+    for (let i = 0; i < 140; i++) {
+      const sx = (i * 37) % 96;
+      const sy = (i * 61) % 96;
+      octx.fillStyle = (i % 3 === 0)
+        ? (pal.dark ? 'rgba(255,245,225,0.07)' : 'rgba(255,250,240,0.18)')
+        : (pal.dark ? 'rgba(10,7,4,0.16)' : 'rgba(78,52,26,0.12)');
+      octx.fillRect(sx, sy, (i % 4) + 1, 1.3);
+    }
+    this.cachedPattern = this.ctx.createPattern(off, 'repeat');
+    this.cachedPatternKey = key;
+    return this.cachedPattern;
+  }
+
+  screenToWorld(sx, sy) {
+    const W = this.canvas.clientWidth;
+    const H = this.canvas.clientHeight;
+    return {
+      x: (sx - W / 2) / this.cam.zoom + this.cam.x,
+      y: (sy - H / 2) / this.cam.zoom + this.cam.y,
+    };
+  }
+
+  hitTestObject(sx, sy) {
+    const pt = this.screenToWorld(sx, sy);
+    let nearest = null;
+    let bestD = 78;
+    for (const obj of this.engine.state.objects) {
+      if (obj.qty <= 0 || obj.nonPinnable) continue;
+      const d = Math.hypot(obj.x - pt.x, obj.y - pt.y);
+      if (d < bestD) { bestD = d; nearest = obj; }
+    }
+    return nearest;
+  }
+
+  drawCutoutPoly(pts, fill, pal, elevated = true) {
+    const ctx = this.ctx;
+    ctx.save();
+    if (elevated) {
+      ctx.shadowColor = pal.shadow;
+      ctx.shadowBlur = 12;
+      ctx.shadowOffsetX = 4;
+      ctx.shadowOffsetY = 7;
+    }
+    ctx.beginPath();
+    ctx.moveTo(pts[0][0], pts[0][1]);
+    for (let i = 1; i < pts.length; i++) ctx.lineTo(pts[i][0], pts[i][1]);
+    ctx.closePath();
+    ctx.fillStyle = fill;
+    ctx.fill();
+    ctx.shadowColor = 'transparent';
+    ctx.strokeStyle = pal.paperTrim;
+    ctx.lineWidth = 2.4;
+    ctx.stroke();
+    ctx.restore();
+  }
+
+  drawTape(x, y, rot, pal) {
+    const ctx = this.ctx;
+    ctx.save();
+    ctx.translate(x, y); ctx.rotate(rot);
+    ctx.fillStyle = pal.dark ? 'rgba(218, 198, 156, 0.28)' : 'rgba(244, 224, 174, 0.72)';
+    ctx.fillRect(-26, -9, 52, 18);
+    ctx.restore();
+  }
+
+  drawProp(prop, pal) {
+    const ctx = this.ctx;
+    const sway = Math.sin(this.animTime * 1.1 + prop.x * 0.01) * 2.2;
+    ctx.save();
+    if (prop.kind === 'tree') {
+      ctx.shadowColor = pal.shadow; ctx.shadowBlur = 10; ctx.shadowOffsetX = 4; ctx.shadowOffsetY = 6;
+      ctx.fillStyle = pal.kraftRim;
+      ctx.fillRect(prop.x - 6, prop.y - 6, 12, 34);
+      ctx.beginPath();
+      ctx.moveTo(prop.x - 32 + sway, prop.y - 2);
+      ctx.lineTo(prop.x + sway, prop.y - 52);
+      ctx.lineTo(prop.x + 32 + sway, prop.y - 2);
+      ctx.closePath();
+      ctx.fillStyle = pal.treeLow; ctx.fill();
+      ctx.shadowColor = 'transparent';
+      ctx.strokeStyle = pal.paperTrim; ctx.lineWidth = 2.2; ctx.stroke();
+
+      ctx.beginPath();
+      ctx.moveTo(prop.x - 24 + sway * 1.2, prop.y - 24);
+      ctx.lineTo(prop.x + sway * 1.2, prop.y - 68);
+      ctx.lineTo(prop.x + 24 + sway * 1.2, prop.y - 24);
+      ctx.closePath();
+      ctx.fillStyle = pal.treeHigh; ctx.fill(); ctx.stroke();
+    } else if (prop.kind === 'pillar' || prop.kind === 'arch') {
+      ctx.shadowColor = pal.shadow; ctx.shadowBlur = 9; ctx.shadowOffsetY = 5;
+      ctx.fillStyle = pal.kraftRim;
+      ctx.fillRect(prop.x - 16, prop.y - 42, 32, 48);
+      ctx.shadowColor = 'transparent';
+      ctx.strokeStyle = pal.paperTrim; ctx.lineWidth = 2.2;
+      ctx.strokeRect(prop.x - 16, prop.y - 42, 32, 48);
+    } else if (prop.kind === 'counter') {
+      ctx.shadowColor = pal.shadow; ctx.shadowBlur = 10; ctx.shadowOffsetY = 6;
+      ctx.fillStyle = pal.kraftRim;
+      ctx.beginPath();
+      ctx.roundRect(prop.x - 95, prop.y - 22, 190, 40, 8);
+      ctx.fill();
+      ctx.shadowColor = 'transparent';
+      ctx.strokeStyle = pal.paperTrim; ctx.lineWidth = 2.2; ctx.stroke();
+    }
+    ctx.restore();
+  }
+
+  drawObject(obj, pal) {
+    const ctx = this.ctx;
+    ctx.save();
+    ctx.translate(obj.x, obj.y);
+
+    if (obj.drawShape === 'bridge') {
+      ctx.strokeStyle = pal.kraftRim; ctx.lineWidth = 14;
+      ctx.beginPath(); ctx.moveTo(-78, 0); ctx.quadraticCurveTo(0, 18, 78, 0); ctx.stroke();
+      ctx.strokeStyle = pal.paperTrim; ctx.lineWidth = 2; ctx.stroke();
+      ctx.restore(); return;
+    }
+    if (obj.drawShape === 'shelter') {
+      ctx.shadowColor = pal.shadow; ctx.shadowBlur = 10; ctx.shadowOffsetY = 6;
+      ctx.fillStyle = pal.kraftRim;
+      ctx.beginPath(); ctx.moveTo(-48, 22); ctx.lineTo(0, -34); ctx.lineTo(48, 22); ctx.closePath();
+      ctx.fill(); ctx.shadowColor = 'transparent';
+      ctx.strokeStyle = pal.paperTrim; ctx.lineWidth = 2.5; ctx.stroke();
+      ctx.restore(); return;
+    }
+    if (obj.isFire) {
+      ctx.fillStyle = pal.dark ? '#5a564f' : '#9c9385';
+      ctx.beginPath(); ctx.ellipse(0, 8, 24, 13, 0, 0, Math.PI * 2); ctx.fill();
+      if (obj.qty > 0) {
+        const flick = Math.sin(this.animTime * 8) * 4;
+        ctx.fillStyle = '#e07a32';
+        ctx.beginPath(); ctx.moveTo(-14, 8); ctx.quadraticCurveTo(0, -28 + flick, 14, 8); ctx.closePath(); ctx.fill();
+        ctx.fillStyle = '#f5ca5c';
+        ctx.beginPath(); ctx.moveTo(-7, 8); ctx.quadraticCurveTo(0, -14 - flick * 0.5, 7, 8); ctx.closePath(); ctx.fill();
+      }
+      ctx.restore(); return;
+    }
+
+    ctx.shadowColor = pal.shadow; ctx.shadowBlur = 6; ctx.shadowOffsetY = 3;
+    ctx.fillStyle = pal.standeeRim;
+    ctx.beginPath(); ctx.arc(0, 0, 17, 0, Math.PI * 2); ctx.fill();
+    ctx.shadowColor = 'transparent';
+    ctx.strokeStyle = obj.pinned > 0 ? '#d96b38' : pal.kraftRim;
+    ctx.lineWidth = obj.pinned > 0 ? 3 : 1.5;
+    ctx.stroke();
+
+    ctx.font = '18px sans-serif'; ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+    ctx.fillText(obj.glyph || '●', 0, 1);
+
+    if (obj.pinned > 0) {
+      ctx.font = 'bold 14px sans-serif';
+      ctx.fillText('📌', 14, -14);
+    }
+    if (this.engine.state.astralMode && !obj.nonPinnable) {
+      ctx.font = 'bold 16px sans-serif';
+      ctx.fillStyle = pal.ink;
+      ctx.fillText(obj.name, 0, 29);
+    }
+    ctx.restore();
+  }
+
+  drawStandee(ag, pal, isWalking) {
+    const ctx = this.ctx;
+    const isSleeping = !!this.engine.state.sleepingReason;
+    const wobble = (isWalking && !ag.trance && !isSleeping) ? Math.sin(this.animTime * 9 + ag.name.charCodeAt(0)) * 0.07 : 0;
+    const bob = (isWalking && !ag.trance && !isSleeping) ? Math.abs(Math.sin(this.animTime * 9)) * 3 : 0;
+
+    ctx.save();
+    ctx.translate(ag.x, ag.y - bob);
+    ctx.rotate(wobble);
+
+    ctx.fillStyle = pal.shadow;
+    ctx.beginPath(); ctx.ellipse(0, 16, 18, 6.5, 0, 0, Math.PI * 2); ctx.fill();
+
+    // White Cutout Paper Standee Margin
+    ctx.fillStyle = pal.standeeRim;
+    ctx.shadowColor = pal.shadow; ctx.shadowBlur = 7; ctx.shadowOffsetX = 2; ctx.shadowOffsetY = 4;
+    ctx.beginPath();
+    ctx.arc(0, -24, 15.5, 0, Math.PI * 2);
+    ctx.roundRect(-15, -12, 30, 28, 9);
+    ctx.fill();
+    ctx.shadowColor = 'transparent';
+
+    // Shirt / Outfit
+    ctx.fillStyle = ag.shirt;
+    ctx.beginPath(); ctx.roundRect(-11.5, -10, 23, 23, 6); ctx.fill();
+
+    if (ag.prop === 'sash') {
+      ctx.strokeStyle = '#e5cf7b'; ctx.lineWidth = 3;
+      ctx.beginPath(); ctx.moveTo(-9, -9); ctx.lineTo(9, 10); ctx.stroke();
+    } else if (ag.prop === 'book' || ag.prop === 'ledger') {
+      ctx.fillStyle = '#f5ecd9';
+      ctx.fillRect(5, 0, 8, 10);
+      ctx.strokeStyle = '#5c4b3a'; ctx.lineWidth = 1; ctx.strokeRect(5, 0, 8, 10);
+    } else if (ag.prop === 'shield') {
+      ctx.fillStyle = '#9aa3ad';
+      ctx.beginPath(); ctx.arc(-11, 2, 6, 0, Math.PI * 2); ctx.fill();
+    }
+
+    // Head
+    ctx.fillStyle = pal.dark ? '#e5d5bc' : '#fff3df';
+    ctx.beginPath(); ctx.arc(0, -24, 11.5, 0, Math.PI * 2); ctx.fill();
+
+    // Hair / Hat
+    ctx.fillStyle = ag.hair;
+    if (ag.style === 'bob') {
+      ctx.beginPath(); ctx.arc(0, -26, 12, Math.PI * 0.9, Math.PI * 2.1); ctx.fill();
+      ctx.fillRect(-12, -26, 4, 11); ctx.fillRect(8, -26, 4, 11);
+    } else if (ag.style === 'ponytail') {
+      ctx.beginPath(); ctx.arc(0, -27, 11.5, Math.PI, Math.PI * 2); ctx.fill();
+      ctx.beginPath(); ctx.arc(12, -25, 5, 0, Math.PI * 2); ctx.fill();
+    } else if (ag.style === 'spiky') {
+      ctx.beginPath(); ctx.moveTo(-11, -27); ctx.lineTo(-7, -38); ctx.lineTo(-1, -32); ctx.lineTo(4, -39); ctx.lineTo(11, -27); ctx.closePath(); ctx.fill();
+    } else if (ag.style === 'hat') {
+      ctx.fillStyle = '#c49b5a';
+      ctx.fillRect(-14, -33, 28, 5);
+      ctx.beginPath(); ctx.arc(0, -33, 10, Math.PI, Math.PI * 2); ctx.fill();
+    } else if (ag.style === 'wizard') {
+      ctx.fillStyle = '#5a5078';
+      ctx.beginPath(); ctx.moveTo(-14, -31); ctx.lineTo(0, -48); ctx.lineTo(14, -31); ctx.closePath(); ctx.fill();
+    } else {
+      ctx.beginPath(); ctx.arc(0, -27, 11.5, Math.PI, Math.PI * 2); ctx.fill();
+    }
+
+    if (ag.style === 'headband') {
+      ctx.fillStyle = '#c84b3e';
+      ctx.fillRect(-11, -30, 22, 3.5);
+    }
+
+    // Eyes
+    if (isSleeping) {
+      ctx.strokeStyle = '#2d261f'; ctx.lineWidth = 1.4;
+      ctx.beginPath(); ctx.moveTo(-6, -23); ctx.lineTo(-2, -23); ctx.moveTo(2, -23); ctx.lineTo(6, -23); ctx.stroke();
+    } else if (ag.trance) {
+      ctx.fillStyle = '#ffffff'; ctx.strokeStyle = '#2d261f'; ctx.lineWidth = 1.2;
+      ctx.beginPath(); ctx.arc(-4, -23, 2.5, 0, Math.PI * 2); ctx.fill(); ctx.stroke();
+      ctx.beginPath(); ctx.arc(4, -23, 2.5, 0, Math.PI * 2); ctx.fill(); ctx.stroke();
+    } else {
+      ctx.fillStyle = '#2d261f';
+      ctx.beginPath(); ctx.arc(-4, -23, 1.6, 0, Math.PI * 2); ctx.fill();
+      ctx.beginPath(); ctx.arc(4, -23, 1.6, 0, Math.PI * 2); ctx.fill();
+    }
+
+    if (ag.style === 'glasses') {
+      ctx.strokeStyle = '#262423'; ctx.lineWidth = 1.3;
+      ctx.strokeRect(-8, -26, 6.5, 5); ctx.strokeRect(1.5, -26, 6.5, 5);
+    }
+
+    // Quiet diegetic reaction
+    if (isSleeping) {
+      ctx.font = '13px sans-serif'; ctx.fillStyle = pal.inkSoft; ctx.textAlign = 'center';
+      ctx.fillText('zZ', 16, -36 - (Math.sin(this.animTime * 2) * 2));
+    } else if (ag.id !== this.engine.seed.anchorId && this.engine.state.astralMode && this.engine.state.astralSeconds >= 6 && this.engine.isNearAnchor(ag.x, ag.y)) {
+      ctx.font = 'bold 14px sans-serif'; ctx.fillStyle = pal.ink; ctx.textAlign = 'center';
+      ctx.fillText('…？', 16, -38);
+    } else if (this.engine.state.act2Route === 'rebel' && this.engine.state.rebelPlayActing && ag.id === this.engine.seed.rebelActorId) {
+      ctx.font = '13px sans-serif'; ctx.fillStyle = pal.ink; ctx.textAlign = 'center';
+      ctx.fillText('（扮攰）', 0, -44);
+    }
+
+    ctx.font = 'bold 14px sans-serif';
+    ctx.fillStyle = pal.ink;
+    ctx.textAlign = 'center';
+    ctx.fillText(ag.name, 0, 32);
+    ctx.restore();
+  }
+
+  render(dt) {
+    this.animTime += dt;
+    const W = this.canvas.clientWidth;
+    const H = this.canvas.clientHeight;
+    if (!W || !H) return;
+
+    const ctx = this.ctx;
+    const seed = this.engine.seed;
+    const st = this.engine.state;
+    const pal = this.getPalette();
+    const anchor = this.engine.getAnchor();
+
+    // Smooth camera: zoomed in on Anchor normally, zoomed out over whole board in Astral Mode
+    if (st.astralMode) {
+      this.cam.targetX = seed.world.width * 0.5;
+      this.cam.targetY = seed.world.height * 0.5;
+      this.cam.targetZoom = Math.min(W / (seed.world.width * 1.04), H / (seed.world.height * 1.06));
+    } else if (anchor) {
+      this.cam.targetX = anchor.x;
+      this.cam.targetY = anchor.y;
+      this.cam.targetZoom = Math.max(0.88, Math.min(1.12, W / 780));
+    }
+    this.cam.x += (this.cam.targetX - this.cam.x) * 0.08;
+    this.cam.y += (this.cam.targetY - this.cam.y) * 0.08;
+    this.cam.zoom += (this.cam.targetZoom - this.cam.zoom) * 0.09;
+
+    // 1. Backdrop
+    ctx.fillStyle = pal.backdrop;
+    ctx.fillRect(0, 0, W, H);
+
+    ctx.save();
+    ctx.translate(W / 2, H / 2);
+    ctx.scale(this.cam.zoom, this.cam.zoom);
+    ctx.translate(-this.cam.x, -this.cam.y);
+
+    // Optional layered paper waves
+    if (seed.world.hasWaves) {
+      for (let row = 0; row < 10; row++) {
+        const wy = 90 + row * 155;
+        const shift = Math.sin(this.animTime * 0.9 + row) * 28;
+        ctx.beginPath();
+        ctx.moveTo(-200, wy);
+        for (let x = -200; x <= seed.world.width + 200; x += 90) {
+          ctx.lineTo(x + shift, wy + Math.sin(x * 0.02 + row) * 14);
+        }
+        ctx.lineTo(seed.world.width + 200, wy + 160);
+        ctx.lineTo(-200, wy + 160);
+        ctx.closePath();
+        ctx.fillStyle = row % 2 === 0 ? pal.waveA : pal.waveB;
+        ctx.fill();
+        ctx.strokeStyle = pal.paperTrim; ctx.lineWidth = 1.6; ctx.stroke();
+      }
+    }
+
+    // 2. Main Corrugated Cardboard Board Base + 3D Rim
+    const basePts = seed.world.basePolygon;
+    ctx.save();
+    ctx.beginPath();
+    ctx.moveTo(basePts[0][0], basePts[0][1] + 18);
+    for (let i = 1; i < basePts.length; i++) ctx.lineTo(basePts[i][0], basePts[i][1] + 18);
+    ctx.closePath();
+    ctx.fillStyle = pal.kraftRim;
+    ctx.shadowColor = pal.shadow; ctx.shadowBlur = 22; ctx.shadowOffsetY = 12;
+    ctx.fill();
+    ctx.restore();
+    this.drawCutoutPoly(basePts, this.getKraftPattern(pal), pal, false);
+
+    // 3. Layered Cut-Paper Terrain Patches
+    for (const patch of seed.world.patches) {
+      this.drawCutoutPoly(patch.pts, pal[patch.colorKey] || pal.kraftLight, pal, true);
+    }
+    for (const tp of (seed.world.tapes || [])) {
+      this.drawTape(tp.x, tp.y, tp.rot, pal);
+    }
+
+    // 4. Cut-Paper Rivers / Paths
+    for (const path of (seed.world.paths || [])) {
+      const obj = path.dryObjectId ? this.engine.getObject(path.dryObjectId) : null;
+      const dried = !!(obj && obj.dried);
+      ctx.save();
+      ctx.beginPath();
+      ctx.moveTo(path.start[0], path.start[1]);
+      if (path.ctrl2) ctx.bezierCurveTo(path.ctrl1[0], path.ctrl1[1], path.ctrl2[0], path.ctrl2[1], path.end[0], path.end[1]);
+      else ctx.quadraticCurveTo(path.ctrl1[0], path.ctrl1[1], path.end[0], path.end[1]);
+      ctx.strokeStyle = pal.paperTrim; ctx.lineWidth = (dried ? path.width * 0.55 : path.width) + 8; ctx.lineCap = 'round'; ctx.stroke();
+      ctx.strokeStyle = dried ? pal.pathDry : pal[path.colorKey]; ctx.lineWidth = dried ? path.width * 0.55 : path.width; ctx.stroke();
+      ctx.restore();
+    }
+
+    // 5. Cutout Props (Trees / Counters / Pillars)
+    for (const prop of (seed.world.props || [])) {
+      this.drawProp(prop, pal);
+    }
+
+    // Act II Cooperate Message carved/laid in world!
+    if (st.act2Route === 'cooperate' && st.sandWord && seed.world.cooperateSignPos) {
+      const sp = seed.world.cooperateSignPos;
+      ctx.save();
+      ctx.font = 'bold 34px monospace'; ctx.textAlign = 'center';
+      ctx.fillStyle = '#faf6ed'; ctx.strokeStyle = pal.ink; ctx.lineWidth = 4;
+      ctx.strokeText(st.sandWord, sp.x, sp.y);
+      ctx.fillText(st.sandWord, sp.x, sp.y);
+      ctx.restore();
+    }
+
+    // Embossed Zone Stamps
+    ctx.font = '600 18px sans-serif'; ctx.fillStyle = pal.inkSoft; ctx.textAlign = 'center';
+    for (const z of Object.values(seed.zones)) {
+      ctx.fillText(z.name, z.cx, z.cy - 115);
+    }
+
+    // 6. Objects
+    for (const obj of st.objects) {
+      if (obj.qty <= 0 && !obj.isFire) continue;
+      if (obj.dried) continue;
+      this.drawObject(obj, pal);
+    }
+
+    // 7. Cardboard Standee Agents
+    const sorted = [...st.agents].sort((a, b) => a.y - b.y);
+    for (const ag of sorted) {
+      const dx = ag.tx - ag.x, dy = ag.ty - ag.y;
+      const dist = Math.hypot(dx, dy);
+      if (dist > 1.5) {
+        const step = Math.min(dist, 2.2);
+        ag.x += (dx / dist) * step;
+        ag.y += (dy / dist) * step;
+      }
+      // Strict local observability: hide agents outside Anchor's local sight in normal mode!
+      if (!st.astralMode && ag.id !== seed.anchorId && !this.engine.isNearAnchor(ag.x, ag.y)) continue;
+      this.drawStandee(ag, pal, dist > 2);
+    }
+
+    // Warm Dusk / Campfire Glow after 16:30
+    const isDusk = st.minuteOfDay >= 16 * 60 + 30 || !!st.sleepingReason;
+    const fire = st.objects.find(o => o.isFire);
+    if (fire && fire.qty > 0 && isDusk) {
+      const r = 210 + Math.sin(this.animTime * 5) * 14;
+      const g = ctx.createRadialGradient(fire.x, fire.y, 12, fire.x, fire.y, r);
+      g.addColorStop(0, 'rgba(248, 176, 82, 0.40)');
+      g.addColorStop(1, 'rgba(248, 176, 82, 0)');
+      ctx.fillStyle = g;
+      ctx.beginPath(); ctx.arc(fire.x, fire.y, r, 0, Math.PI * 2); ctx.fill();
+    }
+
+    ctx.restore();
+
+    // 8. Screen-space Atmosphere (Dusk/Sleep tint, Rain, Edge Cues, Astral Frame)
+    if (st.sleepingReason) {
+      ctx.fillStyle = pal.dark ? 'rgba(8, 11, 20, 0.42)' : 'rgba(28, 36, 56, 0.30)';
+      ctx.fillRect(0, 0, W, H);
+    } else if (st.minuteOfDay >= 16 * 60 + 30) {
+      ctx.fillStyle = pal.dark ? 'rgba(14, 16, 26, 0.22)' : 'rgba(218, 146, 84, 0.14)';
+      ctx.fillRect(0, 0, W, H);
+    }
+
+    if (st.weather === 'rain' && !st.sleepingReason) {
+      ctx.strokeStyle = pal.dark ? 'rgba(190, 215, 235, 0.34)' : 'rgba(55, 88, 116, 0.34)';
+      ctx.lineWidth = 1.2;
+      for (let i = 0; i < 40; i++) {
+        const rx = ((i * 53 + this.animTime * 80) % (W + 40)) - 20;
+        const ry = ((i * 79 + this.animTime * 240) % (H + 20)) - 10;
+        ctx.beginPath(); ctx.moveTo(rx, ry); ctx.lineTo(rx - 4, ry + 13); ctx.stroke();
+      }
+    }
+
+    // Subtle off-screen directional cues in normal mode
+    if (!st.astralMode && anchor && !st.sleepingReason) {
+      for (const sig of st.edgeSignals) {
+        const ang = Math.atan2(sig.y - anchor.y, sig.x - anchor.x);
+        const ex = W / 2 + Math.cos(ang) * (W * 0.43);
+        const ey = H / 2 + Math.sin(ang) * (H * 0.41);
+        const p = sig.life / sig.maxLife;
+        const alpha = Math.sin(p * Math.PI) * 0.85;
+        ctx.save();
+        ctx.globalAlpha = Math.max(0, alpha);
+        ctx.strokeStyle = pal.ink; ctx.lineWidth = 1.4;
+        ctx.beginPath(); ctx.arc(ex, ey, 8 + p * 18, 0, Math.PI * 2); ctx.stroke();
+        ctx.font = '12px sans-serif'; ctx.fillStyle = pal.ink; ctx.textAlign = 'center';
+        ctx.fillText(sig.text, ex, ey - 10);
+        ctx.restore();
+      }
+    } else if (st.astralMode) {
+      ctx.strokeStyle = 'rgba(195, 72, 66, 0.65)'; ctx.lineWidth = 3;
+      const m = 12, l = 22;
+      ctx.beginPath();
+      ctx.moveTo(m, m + l); ctx.lineTo(m, m); ctx.lineTo(m + l, m);
+      ctx.moveTo(W - m - l, m); ctx.lineTo(W - m, m); ctx.lineTo(W - m, m + l);
+      ctx.moveTo(m, H - m - l); ctx.lineTo(m, H - m); ctx.lineTo(m + l, H - m);
+      ctx.moveTo(W - m - l, H - m); ctx.lineTo(W - m, H - m); ctx.lineTo(W - m, H - m - l);
+      ctx.stroke();
+    }
+  }
+}
+
+
+// === seeds/island4b.seed.js ===
+// ============================================================
+// THEME SEED #1: 《荒島觀察箱 · 4B班手記》
+// A self-contained Seed Cartridge for the Observation Engine.
+// Copy & edit this file to create a brand-new themed world!
+// ============================================================
+const ISLAND_4B_SEED = {
+  id: 'island4b',
+  name: '荒島 4B 班',
+  title: '荒島觀察箱 · 4B班手記',
+  anchorId: 'siu_man',
+  convergenceZoneId: 'camp',
+  convergenceLabel: '黃昏圍火夜話',
+  rebelHideZoneId: 'forest',
+  rebelActorId: 'ah_kit',
+  directConsumeTags: ['#可飲用', '#可食用', '#避雨'],
+
+  openingDiary: '朝早九點，海風仲有啲涼。阿傑、阿軒同肥仔豪一早散開咗去島上唔同角落，暫時得返我、阿文同嘉欣留喺營地。',
+  morningLine: '第 {day} 個工作日朝早九點，大家又陸續醒返開始今日嘅摸索。',
+  convergenceOpeningLine: '下午四點九，天邊慢慢染成淡橙色。大家陸續返到營地圍火坐低，講起今日喺唔同角落遇過嘅事。',
+  alibiSlipLine: '話音剛落，火堆邊突然靜咗兩秒。嘉欣同阿文望咗我一眼：「……等等，小敏你今日唔係一直留喺營地咩？點解你會知{zone}嘅細節？」',
+  rebelBaitLine: '阿傑忽然坐返起身同阿軒眨咗下眼——佢哋頭先似乎係故意演戲試探。',
+
+  notebookTabs: {
+    diary: '小敏手記',
+    notes: '黑歷史便條',
+    sketches: '島上發現',
+  },
+  weatherLabels: {
+    sunny: '微風晴天',
+    cloudy: '薄雲微陰',
+    rain: '細雨漸密',
+    drought: '烈日乾熱',
+  },
+
+  awakeningBeats: {
+    stage1: '黃昏圍火傾開呢幾日嘅事，阿傑忽然搔搔頭：「好奇怪喎……前日同今日，每次有人見小敏發完陣呆冇耐，就剛剛好有人喺另一邊執到好嘢。會唔會太巧合？」其他人笑佢諗多咗。',
+    stage2: '阿文喺火光下慢慢合埋自己本筆記，推咗推眼鏡望住我：「我將呢幾日嘅時間點對過一次……小敏你發呆同大家突然『有直覺』嘅時間重疊率，遠高過普通巧合。」',
+    cooperate: '唔知由幾時開始，全班默契地相信有把溫柔嘅視線透過我守望住大家。阿文同阿軒特登行去南岸沙灘，用白色碎石砌出向住天空嘅字句。',
+    rebel: '營地氣氛忽然變得好微妙。我行近嗰陣，阿軒同阿文即刻收聲笑住轉話題——佢哋似係認定高處有人偷窺緊，決定故意做啲假動作試探。',
+  },
+
+  world: {
+    width: 2200,
+    height: 1440,
+    hasWaves: true,
+    cooperateSignPos: { x: 470, y: 1170 },
+    basePolygon: [
+      [220, 1020], [180, 620], [340, 310], [720, 140], [1260, 130],
+      [1760, 210], [2080, 440], [2050, 820], [1740, 1180], [1180, 1310],
+      [580, 1320], [260, 1210],
+    ],
+    patches: [
+      { colorKey: 'sandPaper',  pts: [[235, 1185], [270, 970], [670, 955], [790, 1140], [630, 1280], [310, 1270]] },
+      { colorKey: 'grassPaper', pts: [[320, 690], [350, 360], [760, 180], [1280, 185], [1480, 460], [1360, 960], [820, 980], [520, 890]] },
+      { colorKey: 'kraftLight', pts: [[780, 650], [1120, 635], [1165, 905], [800, 935]] },
+      { colorKey: 'eastPaper',  pts: [[1750, 310], [2020, 380], [2030, 740], [1790, 820], [1710, 560]] },
+    ],
+    tapes: [
+      { x: 795, y: 650, rot: -0.45 },
+      { x: 1115, y: 640, rot: 0.42 },
+    ],
+    paths: [
+      { colorKey: 'riverPaper', width: 54, start: [1560, 175], ctrl1: [1690, 440], ctrl2: [1610, 760], end: [1715, 1185] },
+      { colorKey: 'riverPaper', width: 28, start: [560, 350], ctrl1: [405, 515], end: [255, 690], dryObjectId: 'stream_water' },
+    ],
+    props: [
+      { kind: 'tree', x: 760, y: 250 }, { kind: 'tree', x: 875, y: 210 }, { kind: 'tree', x: 1045, y: 200 },
+      { kind: 'tree', x: 1195, y: 225 }, { kind: 'tree', x: 1265, y: 315 }, { kind: 'tree', x: 805, y: 360 },
+      { kind: 'tree', x: 660, y: 440 }, { kind: 'tree', x: 1320, y: 480 },
+      { kind: 'tree', x: 1835, y: 365 }, { kind: 'tree', x: 1985, y: 420 }, { kind: 'tree', x: 1940, y: 680 }, { kind: 'tree', x: 1815, y: 725 },
+    ],
+  },
+
+  palette: {
+    light: {
+      backdrop: '#8fb3c4', waveA: '#a5c4d1', waveB: '#bcd5de',
+      kraftBase: '#c9a679', kraftRim: '#9b774e', kraftLight: '#d8ba92',
+      sandPaper: '#e7d5b2', grassPaper: '#9cb588', eastPaper: '#89a87a',
+      riverPaper: '#7fb0c4', pathDry: '#cab896',
+      treeLow: '#6f9464', treeHigh: '#85ab74',
+      paperTrim: 'rgba(255, 252, 244, 0.85)', shadow: 'rgba(46, 33, 18, 0.24)',
+      ink: '#2d261f', inkSoft: 'rgba(45, 38, 31, 0.56)', standeeRim: '#fcf9f1',
+    },
+    dark: {
+      backdrop: '#1f2d38', waveA: '#263846', waveB: '#2f4556',
+      kraftBase: '#695642', kraftRim: '#4a3b2c', kraftLight: '#7b6650',
+      sandPaper: '#7d6c53', grassPaper: '#3f5440', eastPaper: '#466147',
+      riverPaper: '#355c70', pathDry: '#6c5c49',
+      treeLow: '#37523a', treeHigh: '#47684a',
+      paperTrim: 'rgba(245, 238, 224, 0.72)', shadow: 'rgba(6, 5, 4, 0.45)',
+      ink: '#ede7db', inkSoft: 'rgba(237, 231, 219, 0.58)', standeeRim: '#ede5d5',
+    },
+  },
+
+  zones: {
+    camp:   { id: 'camp',   name: '營地空地', cx: 960,  cy: 780,  slots: [{x:855,y:745},{x:1055,y:735},{x:840,y:855},{x:1075,y:845},{x:960,y:690},{x:965,y:895}] },
+    shore:  { id: 'shore',  name: '南岸沙灘', cx: 450,  cy: 1120, slots: [{x:350,y:1090},{x:520,y:1105},{x:430,y:1190},{x:600,y:1165},{x:295,y:1150},{x:490,y:1035}] },
+    stream: { id: 'stream', name: '西側小溪', cx: 410,  cy: 520,  slots: [{x:330,y:495},{x:485,y:500},{x:385,y:595},{x:495,y:585},{x:325,y:565},{x:420,y:440}] },
+    forest: { id: 'forest', name: '北面密林', cx: 1020, cy: 280,  slots: [{x:910,y:265},{x:1120,y:255},{x:960,y:355},{x:1110,y:345},{x:845,y:325},{x:1030,y:210}] },
+    river:  { id: 'river',  name: '急流河岸', cx: 1520, cy: 740,  slots: [{x:1440,y:695},{x:1515,y:825},{x:1415,y:790},{x:1530,y:650},{x:1465,y:880},{x:1390,y:650}] },
+    east:   { id: 'east',   name: '東岸高地', cx: 1920, cy: 560,  requiresObjectId: 'vine_bridge', slots: [{x:1860,y:525},{x:1975,y:530},{x:1890,y:635},{x:1995,y:625},{x:1840,y:590},{x:1930,y:470}] },
+  },
+
+  objects: [
+    { id: 'seawater',     name: '海水',     zone: 'shore',  x: 265,  y: 1215, qty: 99, infinite: true,  glyph: '〰', tags: ['#液體', '#高鹽分'] },
+    { id: 'bottle',       name: '透明膠樽', zone: 'shore',  x: 565,  y: 1175, qty: 2,  infinite: false, glyph: '🧴', tags: ['#透明', '#可聚光', '#容器'] },
+    { id: 'driftwood',    name: '漂流枯枝', zone: 'shore',  x: 685,  y: 1045, qty: 10, infinite: true,  glyph: '🪵', tags: ['#燃料', '#硬木'] },
+    { id: 'clams',        name: '淺灘貝類', zone: 'shore',  x: 375,  y: 1210, qty: 5,  infinite: false, glyph: '🐚', tags: ['#生鮮', '#需加熱'] },
+    { id: 'stream_water', name: '山溪水',   zone: 'stream', x: 395,  y: 525,  qty: 7,  infinite: false, glyph: '💧', tags: ['#液體', '#混濁'] },
+    { id: 'dry_leaves',   name: '乾枯樹葉', zone: 'forest', x: 845,  y: 375,  qty: 12, infinite: true,  glyph: '🍂', tags: ['#易燃', '#纖維'] },
+    { id: 'purple_berry', name: '紫色野果', zone: 'forest', x: 1155, y: 235,  qty: 9,  infinite: true,  glyph: '🫐', tags: ['#果實', '#未知食物'] },
+    { id: 'red_bark',     name: '紅樹皮',   zone: 'forest', x: 1215, y: 340,  qty: 8,  infinite: true,  glyph: '🌿', tags: ['#樹皮', '#未知食物'] },
+    { id: 'wild_tuber',   name: '野生芋頭', zone: 'forest', x: 980,  y: 195,  qty: 8,  infinite: true,  glyph: '🥔', tags: ['#澱粉', '#需加熱'] },
+    { id: 'banana_leaf',  name: '大芭蕉葉', zone: 'forest', x: 795,  y: 255,  qty: 8,  infinite: true,  glyph: '🍃', tags: ['#大葉'] },
+    { id: 'vines',        name: '岸邊老藤', zone: 'river',  x: 1555, y: 860,  qty: 7,  infinite: true,  glyph: '🪢', tags: ['#纖維', '#高韌性'] },
+    { id: 'flat_stones',  name: '扁平石板', zone: 'river',  x: 1475, y: 585,  qty: 7,  infinite: true,  glyph: '🪨', tags: ['#石材', '#隔熱'] },
+    { id: 'east_spring',  name: '東岸山泉', zone: 'east',   x: 1925, y: 470,  qty: 99, infinite: true,  glyph: '⛲', tags: ['#液體', '#可飲用'] },
+    { id: 'east_coconut', name: '東岸椰子', zone: 'east',   x: 1985, y: 650,  qty: 12, infinite: true,  glyph: '🥥', tags: ['#可食用', '#可飲用'] },
+    { id: 'campfire',     name: '營火',     zone: 'camp',   x: 960,  y: 790,  qty: 0,  infinite: false, isFire: true, byproductId: 'charcoal', nonPinnable: true, tags: ['#熱源', '#照明'] },
+    { id: 'charcoal',     name: '木炭',     zone: 'camp',   x: 1030, y: 825,  qty: 0,  infinite: false, glyph: '⬛', tags: ['#木炭吸附'] },
+    { id: 'clean_water',  name: '食水',     zone: 'camp',   x: 880,  y: 815,  qty: 1,  infinite: false, glyph: '🥤', nonPinnable: true, tags: ['#液體', '#可飲用'] },
+    { id: 'cooked_food',  name: '熟食',     zone: 'camp',   x: 915,  y: 725,  qty: 2,  infinite: false, glyph: '🍲', nonPinnable: true, tags: ['#可食用'] },
+    { id: 'shelter',      name: '斜頂草棚', zone: 'camp',   x: 830,  y: 660,  qty: 0,  infinite: false, drawShape: 'shelter', nonPinnable: true, tags: ['#避雨'] },
+    { id: 'vine_bridge',  name: '藤蔓索橋', zone: 'river',  x: 1680, y: 715,  qty: 0,  infinite: false, drawShape: 'bridge', nonPinnable: true, tags: ['#渡河通路'] },
+  ],
+
+  rules: [
+    { id: 'lens_fire',        name: '聚光生火',   inputs: ['#可聚光', '#易燃'],         produces: ['#熱源'],     out: 'campfire',    qty: 1, dryOnly: true, shareOnDemo: true, pinHintObjectId: 'bottle', note: '用眼鏡或透明膠樽對住太陽照落乾葉，竟然真係起得到火。', sightLine: '{name}蹲喺空地對住太陽照咗一陣，乾樹葉忽然冒起白煙點著咗火堆。', edgeCue: '一縷淡煙' },
+    { id: 'friction_fire',    name: '鑽木取火',   inputs: ['#硬木', '#纖維'],           produces: ['#熱源'],     out: 'campfire',    qty: 1, dryOnly: true, note: '搵枯木加乾草係咁磨，雖然攰但總算搓出火苗。', sightLine: '{name}滿頭大汗磨咗好耐枯枝，終於搓出火星。', edgeCue: '一縷淡煙' },
+    { id: 'collect_charcoal', name: '留起木炭',   inputs: ['#熱源'],                    produces: ['#木炭吸附'], out: 'charcoal',    qty: 2, note: '火堆燒完淨低啲黑炭，阿文話可以吸走水入面嘅雜質。' },
+    { id: 'distill_seawater', name: '海水蒸餾',   inputs: ['#高鹽分', '#熱源', '#容器'], produces: ['#可飲用'],   out: 'clean_water', qty: 2, shareOnDemo: true, pinHintObjectId: 'seawater', note: '將海水煲滾用膠樽接水蒸氣，滴出嚟嘅水真係唔鹹。', sightLine: '{name}用膠樽接住滾起嘅海水蒸氣，滴出嚟嘅水試飲一啖竟然唔鹹。' },
+    { id: 'charcoal_filter',  name: '木炭濾水',   inputs: ['#混濁', '#木炭吸附'],       produces: ['#可飲用'],   out: 'clean_water', qty: 3, pinHintObjectId: 'charcoal', note: '用木炭濾過嘅溪水清澈好多，飲落終於唔再肚痛。', sightLine: '{name}用木炭碎濾過啲溪水，流出嚟清澈咗唔少。' },
+    { id: 'cook_food',        name: '烤熟食材',   inputs: ['#需加熱', '#熱源'],         produces: ['#可食用'],   out: 'cooked_food', qty: 2, shareOnDemo: true, note: '芋頭同貝類擺落火邊烤熟之後，香氣飄晒成個營地。', sightLine: '{name}喺火邊翻烤住芋頭同貝類，香氣慢慢飄開。' },
+    { id: 'red_bark_detox',   name: '紅樹皮催吐', inputs: ['#強效催吐'],                produces: ['#解毒'],     out: null,          qty: 0, requiresBH: 'red_bark_emetic', curesStatus: 'poisoned', pinHintObjectId: 'red_bark', note: '昔日搞到狂瀉嘅紅樹皮，原來食錯嘢中毒嗰陣可以催吐救命。', sightLine: '{name}記起紅樹皮狂瀉嘅往事，竟然搵返塊樹皮幫中毒嘅{target}催吐救返佢。' },
+    { id: 'build_shelter',    name: '斜頂草棚',   inputs: ['#硬木', '#纖維', '#大葉'],  produces: ['#避雨'],     out: 'shelter',     qty: 1, uniqueOut: true, pinHintObjectId: 'banana_leaf', note: '枯枝搭架、大芭蕉葉斜斜鋪上去，落雨終於有乾爽地方躲。', milestoneSightLine: '{name}搵齊枯枝同大芭蕉葉，喺營地一角搭出個斜頂草棚。' },
+    { id: 'build_bridge',     name: '藤蔓索橋',   inputs: ['#高韌性', '#硬木'],         produces: ['#渡河通路'], out: 'vine_bridge', qty: 1, uniqueOut: true, craftZone: 'river', pinHintObjectId: 'vines', note: '岸邊老藤編埋三股繩綁上枯木，架起條搖晃但企得穩嘅過河橋。', milestoneSightLine: '{name}將老藤編好綁上枯木，河面上終於架起一條索橋。', milestoneEdgeCue: '……咚咚' },
+    { id: 'stone_warming',    name: '暖石驅寒',   inputs: ['#石材', '#熱源'],           produces: ['#取暖'],     out: null,          qty: 0, curesStatus: 'fever', note: '火堆旁烘熱嘅石板，攬住可以幫發燒同學慢慢回暖。', sightLine: '{name}將烘熱嘅扁平石板遞畀發燒嘅{target}暖身。' },
+  ],
+
+  agents: [
+    { id: 'siu_man', name: '小敏',   shirt: '#5c8c72', hair: '#2e2926', style: 'bob',      prop: 'book',    observant: true,  startZone: 'camp',   startSlot: 0, knownRules: ['cook_food'], roamZones: ['camp', 'camp', 'camp', 'stream', 'shore'] },
+    { id: 'ah_man',  name: '阿文',   shirt: '#4c7391', hair: '#262423', style: 'glasses',  prop: 'glasses', observant: true,  startZone: 'camp',   startSlot: 1, knownRules: ['lens_fire', 'distill_seawater', 'collect_charcoal', 'cook_food'], personalItems: [{ id: 'glasses', name: '眼鏡', tags: ['#透明', '#可聚光'] }], roamZones: ['camp', 'shore', 'stream', 'camp'] },
+    { id: 'ah_kit',  name: '阿傑',   shirt: '#c46a45', hair: '#382a22', style: 'headband', prop: 'none',    observant: false, startZone: 'forest', startSlot: 0, knownRules: ['friction_fire'], roamZones: ['forest', 'forest', 'camp', 'river'] },
+    { id: 'ka_yan',  name: '嘉欣',   shirt: '#6f648f', hair: '#2c2528', style: 'ponytail', prop: 'sash',    observant: false, startZone: 'camp',   startSlot: 2, knownRules: ['cook_food'], roamZones: ['camp', 'camp', 'stream', 'shore'] },
+    { id: 'ah_hin',  name: '阿軒',   shirt: '#9e4b4b', hair: '#222121', style: 'spiky',    prop: 'none',    observant: false, startZone: 'river',  startSlot: 0, knownRules: ['friction_fire'], roamZones: ['river', 'river', 'forest', 'camp'] },
+    { id: 'fat_ho',  name: '肥仔豪', shirt: '#b88946', hair: '#3b3026', style: 'hat',      prop: 'none',    observant: false, startZone: 'shore',  startSlot: 1, knownRules: ['stone_warming'], roamZones: ['shore', 'camp', 'forest', 'camp'] },
+  ],
+
+  whispers: [
+    '風吹過啲紙皮樹影，今日大家都各自散開咗……',
+    '嘉欣頭先數咗兩次剩低幾多食水，數完又嘆咗口氣。',
+    '阿文推眼鏡嗰下好似仲喺學校實驗室咁。',
+    '唔知阿軒去咗東面河邊做咩呢，陣間圍火聽佢點講。',
+    '北面樹林靜悄悄，但頭先樹梢好似郁過一下。',
+    '肥仔豪一路執枯枝一路哼歌，聽落冇咁驚。',
+    '臨近收工鐘數，大家應該就快陸續返營地。',
+  ],
+
+  mysteries: [
+    {
+      key: 'hin_river',
+      testimonies: [
+        '嘉欣皺住眉開聲：「阿軒，你成個下晝唔見人影，返嚟嗰陣雙手又係泥又係樹汁，你去咗邊？」',
+        '阿軒靠住木頭唔太想解釋：「行開下啫，喺樹蔭瞓咗陣覺唔得咩。」',
+        '肥仔豪喺旁邊搭嘴：「我頭先喺沙灘遠遠望見東邊河岸啲樹藤郁咗幾下，唔知係咪大風呢？」',
+      ],
+      choices: [
+        { id: 'ask_vines', text: '「你頭先係咪喺急流邊試緊啲老藤夠唔夠韌，想睇下可唔可以過對岸？」', alibiZone: 'river', align: +2, unlockRuleId: 'build_bridge', replyLine: '阿軒愣咗一愣，嘴角竟然微微翹起：「算你眼利，岸邊啲老藤真係好韌，聽日試下編條橋過對岸。」' },
+        { id: 'echo_kayan', text: '「嘉欣都係擔心大家……阿軒你係咪收埋咗啲咩冇講出嚟？」', align: -2, replyKind: 'eerie', replyLine: '阿軒臉色一沉，掟低條樹枝行開咗幾步：「乜都係我唔啱，聽日你自己搵方法啦。」' },
+        { id: 'stay_gentle', text: '（唔追問，靜靜遞過半杯水）「行咗成日應該口渴喇，飲啖水先啦。」', align: +1, replyLine: '火光劈啪作響，大家都冇再追問落去，只係聽住遠處海浪聲。' },
+      ],
+    },
+    {
+      key: 'kit_forest',
+      testimonies: [
+        '阿文望咗阿傑一眼：「你下晝喺北面密林返嚟之後，臉色一直青青白白，頭先樹林嗰聲叫係咪你？」',
+        '阿傑拍拍心口吹牛：「點會呀！我係喺樹林趕走咗隻好大隻嘅野豬啫！」',
+        '嘉欣細細聲嘀咕：「佢吹牛嗰陣耳仔會紅……」',
+      ],
+      choices: [
+        { id: 'point_bark', text: '「你係咪啃咗密林深處嗰隻紅色樹皮？嗰隻樹皮食完會狂瀉同想嘔。」', alibiZone: 'forest', align: +1, revealBH: { key: 'red_bark_emetic', title: '紅樹皮狂瀉記', who: '阿傑', note: '阿傑紅住面招認喺密林啃咗紅樹皮狂瀉——原來呢種樹皮有強效催吐作用。', objId: 'red_bark', tag: '#強效催吐' }, replyLine: '阿傑支吾咗兩聲終於招認，原來佢啃咗一啖紅樹皮肚瀉到差啲企唔穩。' },
+        { id: 'soft_care', text: '「唔舒服就講出嚟啦，如果誤食咗奇怪植物，記低咗以後大家就唔會再中招。」', align: +2, revealBH: { key: 'red_bark_emetic', title: '紅樹皮狂瀉記', who: '阿傑', note: '阿傑坦白喺密林誤啃紅樹皮狂瀉，抄低作為催吐參考。', objId: 'red_bark', tag: '#強效催吐' }, replyLine: '阿傑摸摸後腦終於坦白，我拎炭筆將呢件事抄低落便條。' },
+        { id: 'change_topic', text: '「算啦，冇受傷就好。聽日入林之前記得叫埋人一齊去。」', align: +1, replyLine: '大家笑住收尾，火堆邊恢復平靜。' },
+      ],
+    },
+    {
+      key: 'shore_smoke',
+      testimonies: [
+        '肥仔豪拍拍褲腳啲沙：「今日去南岸執枯枝，石罅邊見到反光嘅膠樽，不過啲海水太鹹飲唔落。」',
+        '阿傑嘆氣：「西邊條溪嘅水又濁又帶泥味，飲完個肚咕嚕咕嚕響。」',
+        '阿文用樹枝撥弄火堆邊嘅黑炭，若有所思。',
+      ],
+      choices: [
+        { id: 'hint_charcoal', text: '「阿文，你平時堂上唔係講過木炭可以吸走雜質咩？試下用火堆啲炭濾溪水得唔得？」', align: +2, unlockRuleId: 'charcoal_filter', replyLine: '阿文雙眼一亮：「對呀！木炭多孔吸附，加埋膠樽就可以整簡易濾水器！」' },
+        { id: 'exact_bottle', text: '「南岸最西邊大石後面仲有兩個透明膠樽，攞返嚟蒸餾海水應該夠全班飲。」', alibiZone: 'shore', align: 0, addObjectId: 'bottle', unlockRuleId: 'distill_seawater', replyLine: '肥仔豪話聽朝即刻去大石後面睇下，阿文亦順勢同大家講解海水蒸餾。' },
+        { id: 'listen_only', text: '（靜靜聽大家傾計，只係幫手將今日聽到嘅嘢寫落手記）', align: +1, replyLine: '大家各自講完今日見聞，慢慢靜落嚟望住火苗。' },
+      ],
+    },
+  ],
+
+  goalSelector(agent, eng) {
+    const poisoned = eng.state.agents.find(a => a.status === 'poisoned');
+    if (poisoned && agent.observant) return { tag: '#解毒' };
+    const fever = eng.state.agents.find(a => a.status === 'fever');
+    if (fever && (agent.id === 'fat_ho' || agent.id === 'siu_man')) return { tag: '#取暖' };
+    if (eng.state.weather === 'rain' && eng.getObject('shelter').qty <= 0) return { tag: '#避雨' };
+    if (agent.thirst >= 55) return { tag: '#可飲用' };
+    if (agent.hunger >= 55) return { tag: '#可食用' };
+    if (eng.getObject('vine_bridge').qty <= 0 && (eng.state.sharedBlueprints.includes('build_bridge') || eng.getObject('vines').pinned > 0) && (agent.id === 'ah_hin' || agent.id === 'ah_kit')) return { tag: '#渡河通路' };
+    if (eng.getObject('shelter').qty <= 0 && (eng.state.sharedBlueprints.includes('build_shelter') || eng.getObject('banana_leaf').pinned > 0) && (agent.id === 'fat_ho' || agent.id === 'ka_yan')) return { tag: '#避雨' };
+    if (eng.getObject('clean_water').qty < 2 && agent.id === 'ah_man') return { tag: '#可飲用' };
+    if (eng.getObject('cooked_food').qty < 2 && (agent.id === 'ka_yan' || agent.id === 'fat_ho')) return { tag: '#可食用' };
+    return null;
+  },
+
+  onZoneEnter(agent, zoneId, eng) {
+    if (agent.id === 'ah_hin' && zoneId === 'river') {
+      agent.awayNotice = '阿軒喺外面兜咗成個下晝先返，雙手沾滿泥同樹汁，但乜都冇講。';
+      eng.emitEdgeCue(1520, 740, '沙沙聲');
+      eng.queueMystery('hin_river');
+    } else if (agent.id === 'ah_kit' && zoneId === 'forest') {
+      agent.awayNotice = '阿傑由北面密林返嚟嗰陣臉色青青白白，問佢又死口話冇事。';
+      eng.emitEdgeCue(1020, 280, '……呀！');
+      eng.queueMystery('kit_forest');
+    } else if (agent.id === 'fat_ho' && zoneId === 'shore') {
+      eng.queueMystery('shore_smoke');
+    }
+  },
+
+  onDeadlockTrial(agent, goalTag, eng) {
+    if (goalTag === '#可食用' && agent.id === 'ah_kit' && !eng.hasBH('red_bark_emetic')) {
+      eng.assignZoneSlot(agent, 'forest');
+      agent.status = 'diarrhea'; agent.statusTimer = 90;
+      eng.queueMystery('kit_forest');
+      eng.recordBlackHistory('red_bark_emetic', '紅樹皮狂瀉記', '阿傑', '阿傑餓到啃紅樹皮狂瀉兼作嘔——原來係強效催吐藥。', 'red_bark', '#強效催吐', eng.isNearAnchor(agent.x, agent.y));
+    } else if (goalTag === '#避雨' && eng.state.weather === 'rain' && !eng.hasBH('rain_fever')) {
+      agent.status = 'fever'; agent.statusTimer = 90;
+      eng.recordBlackHistory('rain_fever', '芭蕉葉漏雨發燒', agent.name, `${agent.name}舉住大芭蕉葉擋雨，點知雨水倒灌搞到發燒。`, 'banana_leaf', '#單用漏雨', eng.isNearAnchor(agent.x, agent.y));
+    }
+  },
+
+  onWeatherChange(w, eng) {
+    const sw = eng.getObject('stream_water');
+    if (w === 'rain' && sw) { sw.dried = false; sw.qty = Math.min(8, sw.qty + 3); }
+    if (w === 'drought' && sw) { sw.dried = true; sw.qty = 0; }
+  },
+
+  onNewWorkday(eng) {
+    const clams = eng.getObject('clams');
+    if (clams && clams.qty < 5) clams.qty += 2;
+    const sw = eng.getObject('stream_water');
+    if (sw && eng.state.weather !== 'drought' && sw.qty < 6) { sw.dried = false; sw.qty += 2; }
+  },
+
+  cooperateWords(eng) {
+    if (eng.getObject('vine_bridge').qty <= 0) return 'BRIDGE';
+    if (eng.getObject('clean_water').qty <= 1) return 'WATER';
+    return 'THX';
+  },
+};
+
+
+// === seeds/guild_desk.seed.js ===
+// ============================================================
+// THEME SEED #2 (Demo Skin): 《公會小姐的日常》
+// Proves the exact same Core Engine + Cardboard Renderer can
+// run a totally different theme with ZERO engine changes!
+// ============================================================
+const GUILD_DESK_SEED = {
+  id: 'guild_desk',
+  name: '公會小姐的日常',
+  title: '邊境公會櫃檯 · 值班手記',
+  anchorId: 'clerk_lin',
+  convergenceZoneId: 'lobby',
+  convergenceLabel: '打烊前酒館吹水',
+  rebelHideZoneId: 'ruins',
+  rebelActorId: 'rogue_kai',
+  directConsumeTags: ['#交差戰利品', '#回氣熱湯'],
+
+  openingDiary: '朝早九點開門掛好木牌。幾隊冒險者一早就接咗委託行晒出城，我照舊坐喺公會櫃檯後面磨墨、整理舊委託單。',
+  morningLine: '第 {day} 個工作日朝早九點，櫃檯銅鐘響咗一下，新一日嘅委託板重新掛滿。',
+  convergenceOpeningLine: '下午四點九，差唔多到打烊鐘數。出城嘅冒險者陸續推門返入公會酒館，一路飲麥酒一路吹起今日嘅戰績。',
+  alibiSlipLine: '櫃檯前面突然靜咗兩秒。大劍士同法師一齊望住我：「……等陣，林小姐你全日都坐喺櫃檯後面，點解會知{zone}入面個機關細節？」',
+  rebelBaitLine: '盜賊凱爾交完張假地圖之後偷笑住轉身——佢哋似乎係故意寫錯情報嚟試探櫃檯。',
+
+  notebookTabs: {
+    diary: '櫃檯日誌',
+    notes: '出醜紀錄簿',
+    sketches: '公會攻略貼',
+  },
+  weatherLabels: {
+    sunny: '城內晴朗',
+    cloudy: '灰雲壓頂',
+    rain: '石板細雨',
+    drought: '熱風乾燥',
+  },
+
+  awakeningBeats: {
+    stage1: '打烊前飲到半醉，盜賊凱爾忽然壓低聲線：「喂，你哋唔覺奇怪咩？每次櫃檯林小姐呆望窗外一陣之後，委託板就會啱啱好有人執到筍嘢？」',
+    stage2: '白袍法師艾琳打開羊皮紙對過日期：「近幾次我哋出城突然改變路線嘅時間，全部都同林小姐喺櫃檯出神嘅時間吻合……櫃檯後面係咪有位睇得見全境嘅存在？」',
+    cooperate: '冒險者們並冇覺得驚，反而偷偷喺公會門口石磚上用粉筆寫低最缺嘅線索，期待「櫃檯背後嘅指引」再幫佢哋點亮委託板。',
+    rebel: '幾位老練冒險者開始對櫃檯起戒心，甚至約好故意交吹大咗嘅假報告，睇下林小姐會唔會講穿煲。',
+  },
+
+  world: {
+    width: 2200,
+    height: 1440,
+    hasWaves: false,
+    cooperateSignPos: { x: 960, y: 940 },
+    basePolygon: [
+      [180, 220], [2020, 200], [2060, 1240], [160, 1260],
+    ],
+    patches: [
+      { colorKey: 'lobbyFloor', pts: [[740, 620], [1180, 610], [1200, 960], [730, 970]] },
+      { colorKey: 'woodsPaper', pts: [[240, 260], [720, 250], [740, 660], [230, 680]] },
+      { colorKey: 'swampPaper', pts: [[250, 820], [660, 810], [680, 1200], [240, 1190]] },
+      { colorKey: 'ruinsPaper', pts: [[1380, 250], [1960, 260], [1980, 860], [1360, 840]] },
+      { colorKey: 'forgePaper', pts: [[1340, 920], [1920, 930], [1900, 1200], [1320, 1190]] },
+    ],
+    tapes: [
+      { x: 760, y: 625, rot: -0.35 },
+      { x: 1160, y: 620, rot: 0.35 },
+    ],
+    paths: [
+      { colorKey: 'roadPaper', width: 34, start: [960, 620], ctrl1: [760, 480], end: [520, 450] },
+      { colorKey: 'roadPaper', width: 34, start: [1180, 760], ctrl1: [1320, 640], end: [1620, 560] },
+      { colorKey: 'roadPaper', width: 28, start: [960, 960], ctrl1: [720, 1020], end: [480, 1010] },
+    ],
+    props: [
+      { kind: 'counter', x: 960, y: 740 },
+      { kind: 'tree', x: 310, y: 340 }, { kind: 'tree', x: 430, y: 310 }, { kind: 'tree', x: 610, y: 350 },
+      { kind: 'pillar', x: 1500, y: 360 }, { kind: 'pillar', x: 1840, y: 390 }, { kind: 'pillar', x: 1790, y: 720 },
+    ],
+  },
+
+  palette: {
+    light: {
+      backdrop: '#d7cfc1', kraftBase: '#c6ab86', kraftRim: '#8d7252', kraftLight: '#dcc7a6',
+      lobbyFloor: '#e5d4b6', woodsPaper: '#97b085', swampPaper: '#8aa8a2', ruinsPaper: '#b9b2a4', forgePaper: '#c7a488',
+      roadPaper: '#dfd3bc', pathDry: '#cbbda5',
+      treeLow: '#64855a', treeHigh: '#7ba06f',
+      paperTrim: 'rgba(255, 252, 245, 0.85)', shadow: 'rgba(42, 32, 22, 0.24)',
+      ink: '#2d261f', inkSoft: 'rgba(45, 38, 31, 0.56)', standeeRim: '#fcf9f1',
+    },
+    dark: {
+      backdrop: '#1f1d1b', kraftBase: '#5e5041', kraftRim: '#40352a', kraftLight: '#6e5e4d',
+      lobbyFloor: '#6b5e4c', woodsPaper: '#3b4f3c', swampPaper: '#354b49', ruinsPaper: '#4d4a46', forgePaper: '#5e463a',
+      roadPaper: '#595146', pathDry: '#4f483e',
+      treeLow: '#334a35', treeHigh: '#446146',
+      paperTrim: 'rgba(245, 238, 224, 0.72)', shadow: 'rgba(6, 5, 4, 0.45)',
+      ink: '#ede7db', inkSoft: 'rgba(237, 231, 219, 0.58)', standeeRim: '#ede5d5',
+    },
+  },
+
+  zones: {
+    lobby: { id: 'lobby', name: '公會大堂', cx: 960,  cy: 780,  slots: [{x:960,y:700},{x:840,y:835},{x:1080,y:835},{x:910,y:895},{x:1025,y:895},{x:825,y:740}] },
+    woods: { id: 'woods', name: '藥草密林', cx: 480,  cy: 460,  slots: [{x:380,y:440},{x:560,y:450},{x:460,y:540},{x:600,y:545},{x:360,y:535},{x:480,y:370}] },
+    swamp: { id: 'swamp', name: '史萊姆沼', cx: 460,  cy: 1000, slots: [{x:370,y:970},{x:535,y:985},{x:440,y:1085},{x:565,y:1080},{x:345,y:1060},{x:470,y:910}] },
+    ruins: { id: 'ruins', name: '古遺跡',   cx: 1660, cy: 550,  slots: [{x:1555,y:510},{x:1750,y:525},{x:1620,y:640},{x:1760,y:645},{x:1525,y:620},{x:1665,y:440}] },
+    forge: { id: 'forge', name: '鐵匠工坊', cx: 1620, cy: 1060, slots: [{x:1520,y:1040},{x:1700,y:1045},{x:1580,y:1120},{x:1720,y:1125},{x:1490,y:1110},{x:1620,y:980}] },
+  },
+
+  objects: [
+    { id: 'hearth',     name: '酒館壁爐', zone: 'lobby', x: 1120, y: 690,  qty: 1,  infinite: false, isFire: true, initialFuel: 100, nonPinnable: true, tags: ['#熱源', '#照明'] },
+    { id: 'herb',       name: '銀葉藥草', zone: 'woods', x: 420,  y: 490,  qty: 10, infinite: true,  glyph: '🌿', tags: ['#草藥', '#解毒材料'] },
+    { id: 'glow_shroom',name: '螢光毒菇', zone: 'woods', x: 615,  y: 410,  qty: 8,  infinite: true,  glyph: '🍄', tags: ['#未知食物', '#發光'] },
+    { id: 'slime_gel',  name: '史萊姆膠', zone: 'swamp', x: 455,  y: 1020, qty: 9,  infinite: true,  glyph: '🫧', tags: ['#黏液', '#防火塗層'] },
+    { id: 'rust_key',   name: '生鏽鑰匙', zone: 'ruins', x: 1690, y: 575,  qty: 4,  infinite: false, glyph: '🗝️', tags: ['#機關鑰匙', '#鐵件'] },
+    { id: 'iron_ore',   name: '粗糙礦石', zone: 'forge', x: 1640, y: 1050, qty: 9,  infinite: true,  glyph: '🪨', tags: ['#礦材', '#重物'] },
+    { id: 'guild_soup', name: '公會熱湯', zone: 'lobby', x: 820,  y: 890,  qty: 2,  infinite: false, glyph: '🍲', nonPinnable: true, tags: ['#回氣熱湯'] },
+    { id: 'trophy_box', name: '委託戰利品',zone: 'lobby', x: 1050, y: 745,  qty: 1,  infinite: false, glyph: '📦', nonPinnable: true, tags: ['#交差戰利品'] },
+  ],
+
+  rules: [
+    { id: 'brew_soup',   name: '藥草熱湯', inputs: ['#草藥', '#熱源'],           produces: ['#回氣熱湯'],   out: 'guild_soup', qty: 2, shareOnDemo: true, pinHintObjectId: 'herb', note: '銀葉藥草落鍋煲熱湯，返嚟吹水嘅冒險者個個飲到面紅紅。', sightLine: '{name}拎咗把銀葉草去壁爐煲熱湯，成個大堂都香噴噴。' },
+    { id: 'slime_coat',  name: '史萊姆防滑油', inputs: ['#黏液', '#礦材'],       produces: ['#交差戰利品'], out: 'trophy_box', qty: 2, pinHintObjectId: 'slime_gel', note: '鐵匠將史萊姆膠混埋礦粉，整出意外好用嘅防銹油交差。', edgeCue: '叮叮噹噹' },
+    { id: 'ruin_unlock', name: '開啟遺跡暗門', inputs: ['#機關鑰匙', '#發光'],   produces: ['#交差戰利品'], out: 'trophy_box', qty: 3, craftZone: 'ruins', pinHintObjectId: 'rust_key', note: '用生鏽鑰匙加螢光菇照路，順利打開遺跡最入面個小石室。', edgeCue: '隆隆聲' },
+  ],
+
+  agents: [
+    { id: 'clerk_lin',  name: '林小姐', shirt: '#5b7a8c', hair: '#382a26', style: 'ponytail', prop: 'ledger', observant: true,  startZone: 'lobby', startSlot: 0, knownRules: ['brew_soup'], roamZones: ['lobby'] },
+    { id: 'knight_leo', name: '雷歐',   shirt: '#9c524c', hair: '#2e2621', style: 'headband', prop: 'shield', observant: false, startZone: 'ruins', startSlot: 0, knownRules: ['ruin_unlock'], roamZones: ['ruins', 'forge', 'lobby'] },
+    { id: 'mage_erin',  name: '艾琳',   shirt: '#695c8c', hair: '#302b38', style: 'wizard',   prop: 'book',   observant: true,  startZone: 'woods', startSlot: 0, knownRules: ['brew_soup', 'ruin_unlock'], roamZones: ['woods', 'ruins', 'lobby'] },
+    { id: 'rogue_kai',  name: '凱爾',   shirt: '#4a6b57', hair: '#222121', style: 'spiky',    prop: 'none',   observant: false, startZone: 'swamp', startSlot: 0, knownRules: ['slime_coat'], roamZones: ['swamp', 'ruins', 'lobby'] },
+    { id: 'smith_bo',   name: '老波',   shirt: '#b07b42', hair: '#4a433d', style: 'hat',      prop: 'none',   observant: false, startZone: 'forge', startSlot: 0, knownRules: ['slime_coat'], roamZones: ['forge', 'lobby', 'swamp'] },
+  ],
+
+  whispers: [
+    '櫃檯後面支鵝毛筆唔知跌咗去邊，又係平靜嘅一個上午。',
+    '雷歐出城嗰陣把劍聲響到成條街都聽到。',
+    '艾琳走之前借走咗張舊草圖，唔知去遺跡搵唔搵到嘢。',
+    '委託板角落嗰張史萊姆任務掛咗三日仲未有人揭。',
+    '差不多到打烊時間，酒館爐火已經開始暖起上嚟。',
+  ],
+
+  mysteries: [
+    {
+      key: 'leo_boast',
+      testimonies: [
+        '雷歐一掌拍落櫃檯：「林小姐！我今日喺古遺跡一劍劈開道石門，入面仲差啲同巨龍隻揪！」',
+        '艾琳喺旁邊涼涼咁插句嘴：「……但你塊盾乾淨到一粒灰都冇，靴底反而全係沼澤泥。」',
+        '凱爾忍笑飲咗啖麥酒，冇出聲。',
+      ],
+      choices: [
+        { id: 'expose_swamp', text: '「你靴底啲黏液係史萊姆沼澤嘅膠質，而且你根本冇拎到遺跡把生鏽鑰匙喎。」', alibiZone: 'ruins', align: -1, unlockRuleId: 'slime_coat', replyLine: '雷歐成塊面紅晒，老波反而拍掌笑話啲史萊姆膠拎去鐵匠鋪仲值錢。' },
+        { id: 'play_along', text: '「辛苦晒大劍士～不如順手將靴底啲史萊姆膠刮畀老波做防銹油？」', align: +2, unlockRuleId: 'slime_coat', replyLine: '雷歐即刻順台階落，仲話聽日再去幫手採多啲返嚟。' },
+        { id: 'stamp_quiet', text: '（笑笑口幫佢喺委託單蓋個印）「平安返到嚟就好，飲碗熱湯先啦。」', align: +1, replyLine: '大堂笑聲不斷，又係平靜收工嘅一晚。' },
+      ],
+    },
+    {
+      key: 'erin_shroom',
+      testimonies: [
+        '艾琳拎住隻發光蘑菇放上櫃檯：「藥草林深處呢種菇會自己發光，但凱爾話食落肚可能會肚痛。」',
+        '凱爾急住否認：「我係聽隔離村講咋，絕對唔係我自己咬過一啖！」',
+      ],
+      choices: [
+        { id: 'log_shroom', text: '「唔緊要啦，我記低佢唔食得但可以帶入古遺跡照明，聽日貼上公會板。」', align: +2, unlockRuleId: 'ruin_unlock', revealBH: { key: 'shroom_bite', title: '凱爾偷咬螢光菇記', who: '凱爾', note: '螢光菇咬落會麻嘴，但拎入黑漆漆嘅古遺跡當燈用一流。', objId: 'glow_shroom', tag: '#發光' }, replyLine: '艾琳點頭讚呢個諗法實用，凱爾偷偷鬆咗口氣。' },
+        { id: 'tease_kai', text: '「凱爾你條脷尖仲發緊微光喎，睇嚟真係好味？」', alibiZone: 'woods', align: -1, revealBH: { key: 'shroom_bite', title: '凱爾偷咬螢光菇記', who: '凱爾', note: '凱爾試咬螢光菇搞到條脷發光半個鐘。', objId: 'glow_shroom', tag: '#發光' }, replyLine: '全場大笑，但凱爾忽然愣咗一下望住我。' },
+        { id: 'just_note', text: '（默不作聲收好隻菇放入櫃檯抽屜）', align: +1, replyLine: '夜色漸濃，公會準備熄燈收工。' },
+      ],
+    },
+  ],
+
+  goalSelector(agent, eng) {
+    if (agent.id === 'clerk_lin') return null; // Receptionist stays calmly at the guild counter!
+    if (agent.hunger >= 55) return { tag: '#回氣熱湯' };
+    if (eng.getObject('trophy_box').qty < 3) return { tag: '#交差戰利品' };
+    return null;
+  },
+
+  onZoneEnter(agent, zoneId, eng) {
+    if (agent.id === 'knight_leo' && zoneId === 'ruins') {
+      agent.awayNotice = '雷歐推門返入大堂嗰陣成靴都係淡綠色沼澤泥，仲死撐話啱啱去完古遺跡。';
+      eng.queueMystery('leo_boast');
+    } else if (agent.id === 'rogue_kai' && zoneId === 'woods') {
+      eng.queueMystery('erin_shroom');
+    }
+  },
+
+  cooperateWords() { return 'HINT?'; },
+};
+
+
+// === engine/ui.js ===
+// ============================================================
+// MINIMALIST CRAFT UI CONTROLLER
+// Zero numbers, zero spoiler hints, clean Seed Cartridge switcher.
+// ============================================================
+function mountObservationApp(seeds) {
+  let currentSeedIndex = 0;
+  let engine = new ObservationEngine(seeds[currentSeedIndex]);
+  const canvas = document.getElementById('dioramaCanvas');
+  const renderer = new CardboardRenderer(canvas, engine);
+
+  let activeTab = 'diary';
+  let selectedPinObjId = null;
+  let toastTimer = null;
+
+  function showQuietToast(msg) {
+    const el = document.getElementById('quietToast');
+    if (!el) return;
+    el.textContent = msg;
+    el.classList.remove('hidden');
+    clearTimeout(toastTimer);
+    toastTimer = setTimeout(() => el.classList.add('hidden'), 3800);
+  }
+
+  function getDiegeticMoodHint() {
+    const st = engine.state;
+    if (st.act2Route === 'cooperate') return '· 留有給天空嘅暗號';
+    if (st.act2Route === 'rebel') return '· 眾人似有所防備';
+    if (st.awakeningStage >= 2) return '· 有人暗中記下日期';
+    if (st.awakeningStage >= 1) return '· 偶爾有人多望兩眼';
+    return '';
+  }
+
+  function renderUI() {
+    const seed = engine.seed;
+    const st = engine.state;
+    const anchor = engine.getAnchor();
+
+    document.getElementById('appTitle').textContent = seed.title;
+    document.getElementById('clockDisplay').textContent = engine.formatClockLabel();
+    document.getElementById('weatherDisplay').textContent = st.sleepingReason ? '' : (seed.weatherLabels[st.weather] || '');
+    document.getElementById('moodWhisperBadge').textContent = getDiegeticMoodHint();
+
+    // Seed switcher label
+    const seedBtn = document.getElementById('seedSwitchBtn');
+    if (seedBtn) {
+      seedBtn.textContent = `🌱 ${seed.name}`;
+    }
+
+    // Notebook tab titles from Seed
+    document.querySelector('[data-tab="diary"]').childNodes[0].textContent = `${seed.notebookTabs.diary} `;
+    document.querySelector('[data-tab="notes"]').textContent = seed.notebookTabs.notes;
+    document.querySelector('[data-tab="sketches"]').textContent = seed.notebookTabs.sketches;
+
+    // Resonance dots (no numeric %)
+    document.getElementById('orbStrip').innerHTML = [0, 1, 2].map(i =>
+      `<span style="color:${i < st.resonance ? 'var(--warning)' : 'var(--border)'}">${i < st.resonance ? '●' : '○'}</span>`
+    ).join('');
+
+    // Astral toggle
+    const abtn = document.getElementById('astralBtn');
+    abtn.classList.toggle('is-astral', st.astralMode);
+    abtn.textContent = st.astralMode ? `👁️ 返回${anchor?.name || ''}視線` : '👁️ 靈魂出竅';
+    document.getElementById('astralBanner').classList.toggle('hidden', !st.astralMode);
+
+    // Clock mode & test helper (auto-hidden in realtime!)
+    const cbtn = document.getElementById('clockModeBtn');
+    cbtn.textContent = st.clockMode === 'realtime' ? '⏱ 實時（09:00–17:45）' : '⏱ 測試（1小時＝1工作日）';
+    document.getElementById('toConvergenceBtn').classList.toggle('hidden', st.clockMode === 'realtime');
+
+    document.getElementById('zoneTag').textContent = st.astralMode
+      ? '全景（抽離視角）'
+      : (seed.zones[anchor?.zone]?.name || '');
+
+    // Bottom whisper / Pin slot
+    const whisperEl = document.getElementById('whisperLine');
+    const slotEl = document.getElementById('dioramaActionSlot');
+    slotEl.innerHTML = '';
+
+    if (st.sleepingReason) {
+      whisperEl.textContent = st.sleepingReason === 'weekend'
+        ? '週末放假中，大家安心休息，待下個工作日 09:00 再見。'
+        : '過咗 17:45 收工鐘數，大家已經休息，明日 09:00 再繼續。';
+    } else if (st.astralMode) {
+      if (selectedPinObjId) {
+        const o = engine.getObject(selectedPinObjId);
+        whisperEl.textContent = `已選中【${o.name}】—— 貼上吸引注意標籤後，經過嘅人會不自覺望多佢兩眼。`;
+        const btn = document.createElement('button');
+        btn.className = 'craft-btn is-active';
+        btn.disabled = st.resonance < 1;
+        btn.textContent = '📌 貼上吸引注意標籤';
+        btn.onclick = () => {
+          const res = engine.applyAttentionPin(o.id);
+          if (!res.ok) { showQuietToast(res.reason || '微光尚未回復'); return; }
+          showQuietToast(res.baited ? '似乎中咗佢哋嘅試探……' : `已在【${res.objName}】貼上吸引注意標籤`);
+          selectedPinObjId = null;
+        };
+        slotEl.appendChild(btn);
+      } else {
+        whisperEl.textContent = `（${anchor?.name || ''}正定格發呆……點擊任何物件可貼上「吸引注意標籤」。）`;
+      }
+    } else {
+      whisperEl.textContent = `${anchor?.name || ''}：${seed.whispers[st.whisperIdx] || ''}`;
+    }
+
+    // 16:45 Convergence Panel (ZERO numbers, ZERO spoiler tags!)
+    document.getElementById('campfireDot').classList.toggle('hidden', !st.activeConvergence);
+    const cbox = document.getElementById('campfireBox');
+    if (st.activeConvergence) {
+      const ev = st.activeConvergence;
+      const carryOver = ev.day < st.day ? '（昨日留低）' : '';
+      cbox.classList.remove('hidden');
+      cbox.innerHTML = `
+        <div class="text-xs font-semibold text-[var(--muted-foreground)]">🔥 第 ${ev.day} 個工作日 · ${seed.convergenceLabel}${carryOver}</div>
+        <div class="space-y-1.5 text-[13px] leading-relaxed">
+          ${ev.testimonies.map(line => `<div>${line}</div>`).join('')}
+        </div>
+        <div class="space-y-2 pt-1">
+          ${ev.choices.map(c => `<button data-cid="${c.id}" class="speech-choice">${c.text}</button>`).join('')}
+        </div>
+      `;
+      cbox.querySelectorAll('.speech-choice').forEach(b => {
+        b.onclick = () => engine.pickConvergenceChoice(b.dataset.cid);
+      });
+    } else {
+      cbox.classList.add('hidden');
+      cbox.innerHTML = '';
+    }
+
+    renderNotebookTabs();
+  }
+
+  function renderNotebookTabs() {
+    const st = engine.state;
+    const seed = engine.seed;
+    document.querySelectorAll('.notebook-tab').forEach(t => {
+      t.classList.toggle('active', t.dataset.tab === activeTab);
+    });
+    document.getElementById('panelDiary').classList.toggle('hidden', activeTab !== 'diary');
+    document.getElementById('panelNotes').classList.toggle('hidden', activeTab !== 'notes');
+    document.getElementById('panelSketches').classList.toggle('hidden', activeTab !== 'sketches');
+
+    if (activeTab === 'diary') {
+      document.getElementById('panelDiary').innerHTML = st.diary.map(d => `
+        <div class="entry-line ${d.kind}">
+          <div class="text-xs font-mono text-[var(--muted-foreground)]">第 ${d.day} 日 · ${d.time}</div>
+          <div>${d.text}</div>
+        </div>
+      `).join('');
+    } else if (activeTab === 'notes') {
+      const visibleBH = st.blackHistory.filter(h => h.revealedToAnchor);
+      document.getElementById('panelNotes').innerHTML = visibleBH.length === 0
+        ? `<div class="py-8 text-center text-xs text-[var(--muted-foreground)] leading-relaxed">呢一頁暫時仲係空白。<br/>等大家試多幾次錯，再慢慢抄低留念。</div>`
+        : visibleBH.map(h => `
+          <div class="p-3 rounded-lg border border-[var(--border)] bg-[var(--background)] space-y-1 text-[13px] leading-relaxed">
+            <div class="font-semibold">${h.title} <span class="text-xs font-normal text-[var(--muted-foreground)]">· 第 ${h.day} 日</span></div>
+            <div class="text-[var(--muted-foreground)]">${h.note}</div>
+            ${h.savedSomeone ? '<div class="text-xs text-[var(--primary)]">（後來呢件事竟然幫上咗大忙。）</div>' : ''}
+          </div>
+        `).join('');
+    } else if (activeTab === 'sketches') {
+      const learned = seed.rules.filter(r => st.sharedBlueprints.includes(r.id));
+      document.getElementById('panelSketches').innerHTML = learned.length === 0
+        ? `<div class="py-8 text-center text-xs text-[var(--muted-foreground)] leading-relaxed">大家仲摸索緊各種物件嘅用法。<br/>有新發現嗰陣會記低喺呢度。</div>`
+        : learned.map(r => `
+          <div class="p-3 rounded-lg border border-[var(--border)] bg-[var(--background)] space-y-1 text-[13px] leading-relaxed">
+            <div class="font-semibold">${r.name}</div>
+            <div class="text-[var(--muted-foreground)]">${r.note}</div>
+          </div>
+        `).join('');
+    }
+  }
+
+  let unsub = engine.onChange(renderUI);
+
+  function switchSeed() {
+    engine.saveState();
+    unsub();
+    currentSeedIndex = (currentSeedIndex + 1) % seeds.length;
+    engine = new ObservationEngine(seeds[currentSeedIndex]);
+    renderer.setEngine(engine);
+    selectedPinObjId = null;
+    unsub = engine.onChange(renderUI);
+    renderUI();
+    showQuietToast(`已切換主題種子：${engine.seed.name}`);
+  }
+
+  // Event bindings
+  canvas.addEventListener('click', (e) => {
+    if (!engine.state.astralMode) return;
+    const rect = canvas.getBoundingClientRect();
+    const hit = renderer.hitTestObject(e.clientX - rect.left, e.clientY - rect.top);
+    if (hit) {
+      selectedPinObjId = hit.id;
+      renderUI();
+    }
+  });
+
+  document.getElementById('astralBtn').onclick = () => {
+    const res = engine.toggleAstral();
+    if (!res.ok) showQuietToast(res.reason || '微光尚未回復');
+    selectedPinObjId = null;
+  };
+
+  document.getElementById('clockModeBtn').onclick = () => {
+    const mode = engine.toggleClockMode();
+    showQuietToast(mode === 'realtime' ? '已切換為實時返工時鐘（09:00–17:45）' : '已切換為測試節奏（1 小時＝1 個工作日）');
+  };
+
+  document.getElementById('toConvergenceBtn').onclick = () => {
+    engine.fastForwardToConvergence();
+  };
+
+  document.getElementById('seedSwitchBtn').onclick = switchSeed;
+
+  document.getElementById('resetBtn').onclick = () => {
+    engine.reset();
+    renderer.setEngine(engine);
+    selectedPinObjId = null;
+    showQuietToast('已重新翻開空白手記');
+  };
+
+  document.querySelectorAll('.notebook-tab').forEach(btn => {
+    btn.onclick = () => { activeTab = btn.dataset.tab; renderNotebookTabs(); };
+  });
+
+  window.addEventListener('resize', () => renderer.resize());
+  window.addEventListener('themechange', () => { renderer.invalidateTextures(); renderer.render(0); });
+  window.addEventListener('pagehide', () => engine.saveState());
+  window.addEventListener('focus', () => engine.catchUpToNow(Date.now()));
+  document.addEventListener('visibilitychange', () => {
+    if (document.hidden) {
+      engine.saveState();
+    } else {
+      engine.catchUpToNow(Date.now());
+    }
+  });
+  renderer.resize();
+  renderUI();
+
+  // Animation + 1-Second Engine Loop
+  let simAcc = 0;
+  let saveAcc = 0;
+  let lastTs = performance.now();
+
+  function frame(now) {
+    const dt = Math.min(0.1, (now - lastTs) / 1000);
+    lastTs = now;
+
+    simAcc += dt;
+    if (simAcc >= 1.0) {
+      simAcc -= 1.0;
+      engine.tick();
+    }
+    saveAcc += dt;
+    if (saveAcc >= 12) { saveAcc = 0; engine.saveState(); }
+
+    renderer.render(dt);
+    requestAnimationFrame(frame);
+  }
+  requestAnimationFrame(frame);
+
+  return { getEngine: () => engine, getRenderer: () => renderer, switchSeed };
+}
+
+
+  mountObservationApp([ISLAND_4B_SEED, GUILD_DESK_SEED]);
+})();
+  </script>
+</body>
+</html>
